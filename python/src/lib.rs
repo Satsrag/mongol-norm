@@ -10,7 +10,9 @@
 
 use std::str::FromStr;
 
-use mongol_norm::{Error, Locale, PositionedWrittenUnit, Shaper, UnitPosition, WrittenUnit};
+use mongol_norm::{
+    Error, Locale, PositionedWrittenUnit, Shaper, TokenDetail, UnitPosition, WrittenUnit,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -41,6 +43,22 @@ type Trace = (
 
 fn names(units: &[WrittenUnit]) -> Names {
     units.iter().map(|unit| unit.as_str()).collect()
+}
+
+fn detail_tuples(details: Vec<TokenDetail>) -> Vec<Detail> {
+    details
+        .into_iter()
+        .map(|detail| {
+            (
+                u32::from(detail.cp),
+                detail.alias.map(|alias| alias.as_str()),
+                detail.position.as_str(),
+                detail.fvs.map(|fvs| fvs.index()),
+                detail.condition.map(|condition| condition.as_str()),
+                names(&detail.written),
+            )
+        })
+        .collect()
 }
 
 /// Map a core error onto the exception the pure-Python API raised for it.
@@ -118,22 +136,22 @@ impl PyShaper {
         self.inner.same_shape(a, b).map_err(to_py)
     }
 
-    /// One `(cp, alias, position, fvs_index, condition, written)` tuple per token.
+    /// One `(cp, alias, position, fvs_index, condition, written)` tuple per token,
+    /// with `written` aligned to `shape()`.
     fn shape_detailed(&self, text: &str) -> PyResult<Vec<Detail>> {
-        let details = self.inner.shape_detailed(text).map_err(to_py)?;
-        Ok(details
-            .into_iter()
-            .map(|detail| {
-                (
-                    u32::from(detail.cp),
-                    detail.alias.map(|alias| alias.as_str()),
-                    detail.position.as_str(),
-                    detail.fvs.map(|fvs| fvs.index()),
-                    detail.condition.map(|condition| condition.as_str()),
-                    names(&detail.written),
-                )
-            })
-            .collect())
+        self.inner
+            .shape_detailed(text)
+            .map(detail_tuples)
+            .map_err(to_py)
+    }
+
+    /// Per-token breakdown before duplicate expansion and control canonicalization
+    /// (mirrors the core crate's `#[doc(hidden)] shape_detailed_raw`), aligned to `shape_raw()`.
+    fn shape_detailed_raw(&self, text: &str) -> PyResult<Vec<Detail>> {
+        self.inner
+            .shape_detailed_raw(text)
+            .map(detail_tuples)
+            .map_err(to_py)
     }
 
     /// `(positions, transitions, final_conditions, written_by_token, shape)`, where each

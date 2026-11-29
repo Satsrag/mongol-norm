@@ -60,6 +60,7 @@
 //! `normalize`'s verification (`shape(candidate) == target`) relies on.
 
 use crate::generated::enums::WrittenUnit;
+use crate::shaper::UnitItem;
 
 use WrittenUnit::{
     Aa, Ch, Gx, Hx, Mvs, Nirugu, Rh, Sh, Zr, Zwj, Zwnj, B, C, D, F, G, H, I, K, K2, L, M, N, O, P,
@@ -83,19 +84,25 @@ pub(crate) const FINAL_ALONE: &[WrittenUnit] = &[
 ];
 
 /// Remove every redundant `Zwj` from a written-unit sequence (see the module docs).
+#[cfg(test)]
 pub(crate) fn drop_redundant_zwj(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
-    let mut units: Vec<WrittenUnit> = Vec::with_capacity(shape.len());
-    for &unit in shape {
-        if unit == Zwj && units.last() == Some(&Zwj) {
+    drop_redundant_zwj_items(shape)
+}
+
+/// Remove every redundant `Zwj` while preserving any per-unit metadata carried by `T`.
+pub(crate) fn drop_redundant_zwj_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
+    let mut units: Vec<T> = Vec::with_capacity(shape.len());
+    for &item in shape {
+        if item.unit() == Zwj && units.last().is_some_and(|last| last.unit() == Zwj) {
             continue;
         }
-        units.push(unit);
+        units.push(item);
     }
     loop {
         let before = units.len();
         let mut index = 0;
         while index < units.len() {
-            if units[index] == Zwj && is_redundant(&units, index) {
+            if units[index].unit() == Zwj && is_redundant(&units, index) {
                 units.remove(index);
             } else {
                 index += 1;
@@ -117,9 +124,9 @@ fn is_edge(unit: WrittenUnit) -> bool {
 }
 
 /// Is the `Zwj` at `units[index]` redundant? `units` holds no repeated `Zwj`.
-fn is_redundant(units: &[WrittenUnit], index: usize) -> bool {
-    let prev = index.checked_sub(1).map(|i| units[i]);
-    let next = units.get(index + 1).copied();
+fn is_redundant<T: UnitItem>(units: &[T], index: usize) -> bool {
+    let prev = index.checked_sub(1).map(|i| units[i].unit());
+    let next = units.get(index + 1).map(|item| item.unit());
     match (prev, next) {
         (Some(Nirugu), _) | (_, Some(Nirugu)) => true,
         (Some(p), Some(n)) if is_letter(p) && is_letter(n) => true,
@@ -128,7 +135,7 @@ fn is_redundant(units: &[WrittenUnit], index: usize) -> bool {
             // `isol`). The far side of `n`: another letter or a joiner keeps `n` joined onward,
             // so dropping the ZWJ turns `n:medi` into `n:init`; nothing (or an edge) leaves a
             // lone `n`, `fina` → `isol`.
-            let alone = units.get(index + 2).is_none_or(|&unit| is_edge(unit));
+            let alone = units.get(index + 2).is_none_or(|item| is_edge(item.unit()));
             let same_shape = if alone {
                 INITIAL_ALONE
             } else {
@@ -139,7 +146,7 @@ fn is_redundant(units: &[WrittenUnit], index: usize) -> bool {
         (Some(p), None | Some(Mvs | Zwnj)) if is_letter(p) => {
             // An MVS or ZWNJ ends the segment like the end of the word: `p` is `fina` (or
             // `isol`) either way.
-            let alone = index < 2 || is_edge(units[index - 2]);
+            let alone = index < 2 || is_edge(units[index - 2].unit());
             let same_shape = if alone {
                 FINAL_ALONE
             } else {

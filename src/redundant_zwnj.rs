@@ -6,6 +6,7 @@
 use crate::duplicates::is_bowed;
 use crate::generated::enums::WrittenUnit;
 use crate::normalize::{is_joiner, slot_position};
+use crate::shaper::UnitItem;
 use crate::tables::Position;
 use WrittenUnit::{
     Aa, Ch, Gx, Hx, Mvs, Rh, Sh, Zr, Zwj, Zwnj, B, C, D, F, G, H, I, K, K2, L, M, N, O, P, R, S, T,
@@ -29,11 +30,29 @@ pub(crate) const ISOL_TO_INIT: &[WrittenUnit] = &[
 ];
 
 /// Remove redundant `Zwnj` units in one left-to-right scan, without revisiting kept breaks.
+#[cfg(test)]
 pub(crate) fn drop_redundant_zwnj(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
-    let mut units = shape.to_vec();
+    drop_redundant_zwnj_items(shape)
+}
+
+/// Remove redundant `Zwnj` units in one left-to-right scan while preserving per-unit metadata.
+///
+/// Adjacent `Zwnj` runs (which can become contiguous after `drop_redundant_zwj_items` removes an
+/// intervening `Zwj`) are collapsed up front keeping the earliest item, mirroring
+/// `drop_redundant_zwj_items`: in the plain unit stream any earlier `Zwnj` immediately followed by
+/// another `Zwnj` is unconditionally redundant, so pre-dedup keeps the resulting `WrittenUnit`
+/// sequence identical while preserving first-token attribution for [`crate::Shaper::shape_detailed`].
+pub(crate) fn drop_redundant_zwnj_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
+    let mut units: Vec<T> = Vec::with_capacity(shape.len());
+    for &item in shape {
+        if item.unit() == Zwnj && units.last().is_some_and(|last| last.unit() == Zwnj) {
+            continue;
+        }
+        units.push(item);
+    }
     let mut index = 0;
     while index < units.len() {
-        if units[index] == Zwnj && is_redundant(&units, index) {
+        if units[index].unit() == Zwnj && is_redundant(&units, index) {
             units.remove(index);
         } else {
             index += 1;
@@ -45,12 +64,12 @@ pub(crate) fn drop_redundant_zwnj(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
 /// The only letters whose positions can change are the immediate neighbors of this ZWNJ, plus
 /// the tooth-forming `<bowed> + Aa:fina` ligature across zero or more `Zwj`s.
 /// A structural neighbor stays in place, so any letter beyond it retains its joining context.
-fn is_redundant(units: &[WrittenUnit], index: usize) -> bool {
+fn is_redundant<T: UnitItem>(units: &[T], index: usize) -> bool {
     if units.len() == 1 {
         return false;
     }
-    let left = index.checked_sub(1).map(|i| units[i]);
-    let right = units.get(index + 1).copied();
+    let left = index.checked_sub(1).map(|i| units[i].unit());
+    let right = units.get(index + 1).map(|item| item.unit());
     if left == Some(Mvs) || right == Some(Mvs) {
         return true;
     }
@@ -60,24 +79,27 @@ fn is_redundant(units: &[WrittenUnit], index: usize) -> bool {
     let prev_non_zwj = units[..index]
         .iter()
         .rev()
-        .copied()
+        .map(|item| item.unit())
         .find(|&unit| unit != Zwj);
-    let next_non_zwj_idx = (index + 1..units.len()).find(|&i| units[i] != Zwj);
+    let next_non_zwj_idx = (index + 1..units.len()).find(|&i| units[i].unit() != Zwj);
     if prev_non_zwj.is_some_and(is_bowed)
         && next_non_zwj_idx.is_some_and(|j| {
-            units[j] == Aa && units.get(j + 1).is_none_or(|&u| matches!(u, Mvs | Zwnj))
+            units[j].unit() == Aa
+                && units
+                    .get(j + 1)
+                    .is_none_or(|item| matches!(item.unit(), Mvs | Zwnj))
         })
     {
         return false;
     }
     if let Some(unit) = left.filter(|u| !u.is_structural()) {
-        let outer = index.checked_sub(2).map(|i| units[i]);
+        let outer = index.checked_sub(2).map(|i| units[i].unit());
         if !equivalent(unit, position(outer, Some(Zwnj)), position(outer, right)) {
             return false;
         }
     }
     if let Some(unit) = right.filter(|u| !u.is_structural()) {
-        let outer = units.get(index + 2).copied();
+        let outer = units.get(index + 2).map(|item| item.unit());
         if !equivalent(unit, position(Some(Zwnj), outer), position(left, outer)) {
             return false;
         }

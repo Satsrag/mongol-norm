@@ -42,6 +42,23 @@ class NormalizationFallbackError(ValueError):
         )
 
 
+def _format_details(raw_details):
+    """Format native detail tuples into the public per-token dicts."""
+    details = []
+    for cp, alias, position, fvs, condition, written in raw_details:
+        if alias is None:
+            alias = _STRUCTURAL_ALIASES.get(cp, "")
+        details.append({
+            "cp": f"U+{cp:04X}",
+            "alias": alias,
+            "position": position,
+            "fvs": f"+FVS{fvs}" if fvs else "",
+            "condition": condition or "",
+            "written": written,
+        })
+    return details
+
+
 def _call(fn, *args):
     """Call into the native module, translating its fallback signal."""
     try:
@@ -207,21 +224,51 @@ class MongolianShaper:
         return self._native.same_shape(text1, text2)
 
     def shape_detailed(self, text):
-        """Return detailed shaping breakdown per token. Raises on non-Mongolian input."""
-        details = []
-        for cp, alias, position, fvs, condition, written in (
-                self._native.shape_detailed(text)):
-            if alias is None:
-                alias = _STRUCTURAL_ALIASES.get(cp, "")
-            details.append({
-                "cp": f"U+{cp:04X}",
-                "alias": alias,
-                "position": position,
-                "fvs": f"+FVS{fvs}" if fvs else "",
-                "condition": condition or "",
-                "written": written,
-            })
-        return details
+        """
+        Return per-token shaping breakdown aligned with :meth:`shape`.
+        返回与 :meth:`shape` 严格对齐的逐 token 整形明细。
+
+        Each dict records ``cp``, ``alias``, ``position``, ``fvs``, ``condition``,
+        and ``written``:
+
+        - ``position``, ``fvs``, and ``condition`` record the UTN #57 rule-pipeline
+          input/variant-selection state before duplicate expansion and control
+          canonicalization.
+        - ``written`` holds the final canonical written units attributed to that
+          token after single-pass ``expand`` (E1–E9) and ``canonical_controls``:
+          kept structural controls carry ``["Mvs"]`` / ``["Nirugu"]`` /
+          ``["Zwj"]`` / ``["Zwnj"]``, merged duplicates (after the first) and
+          dropped redundant controls carry ``[]`` (``Nirugu`` never merges), and
+          expanded units stay on their originating token. Concatenating ``written``
+          across all returned tokens always equals :meth:`shape`.
+
+        ``position``、``fvs`` 与 ``condition`` 记录 UTN #57 规则管线的输入与变体命中状态；
+        ``written`` 为经过单趟 ``expand``（E1–E9）与 ``canonical_controls`` 后的最终书写
+        单元，拼接所有 token 的 ``written`` 与 :meth:`shape` 100% 一致。
+
+        Raises ValueError on non-Mongolian input. For pre-expansion,
+        pre-control-canonicalization per-token units matching :meth:`_shape_raw`,
+        see :meth:`_shape_detailed_raw`.
+        """
+        return _format_details(self._native.shape_detailed(text))
+
+    def _shape_detailed_raw(self, text):
+        """
+        Pre-expansion, pre-control-canonicalization per-token breakdown matching
+        :meth:`_shape_raw`.
+        未展开、未做控制符规范化的逐 token 整形明细，与 :meth:`_shape_raw` 严格对齐。
+
+        Structural controls carry their single-element unit (``["Mvs"]`` /
+        ``["Nirugu"]`` / ``["Zwj"]`` / ``["Zwnj"]``) and letters carry their raw
+        UTN #57 resolved units, so concatenating ``written`` across all tokens
+        equals :meth:`_shape_raw`.
+
+        NOT part of the public contract (mirrors the Rust crate's
+        ``#[doc(hidden)] Shaper::shape_detailed_raw``): it exists for offline
+        tooling (such as ``python/scripts/gen_normalize_table.py``) and
+        conformance checks.
+        """
+        return _format_details(self._native.shape_detailed_raw(text))
 
     def trace(self, text):
         """

@@ -19,7 +19,9 @@ truth for:
   * ports in other languages (only a JSON parser + the partition algorithm
     documented in the mongol-norm README are needed).
 
-The battery uses only the public shaping API (``MongolianShaper.shape_detailed``);
+The battery probes raw per-token UTN #57 resolution via the internal
+``MongolianShaper._shape_detailed_raw`` hook (before duplicate expansion and
+control canonicalization);
 the letter inventory and vowel categories come straight from the shaping-rules
 JSON (``python/mongol_norm/data/<LOCALE>.json``, see docs/data-format.md).
 
@@ -175,7 +177,7 @@ def _is_context_independent(shaper, position, written, cp, fvs_cp):
     right_options = [''] if position in ('isol', 'fina') else [chr(p) for p in CI_PROBE_LETTERS]
     for left in left_options:
         for right in right_options:
-            details = shaper.shape_detailed(left + letter + right)
+            details = shaper._shape_detailed_raw(left + letter + right)
             # target letter is the token right after the (0- or 1-letter) left context
             target_index = 1 if left else 0
             if target_index >= len(details):

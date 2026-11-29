@@ -2,8 +2,8 @@
 //! public shaping entry points (`shape`, `same_shape`, `shape_detailed`, `trace`).
 use std::collections::{HashMap, HashSet};
 
-use crate::controls::canonical_controls;
-use crate::duplicates::expand;
+use crate::controls::{canonical_controls, canonical_controls_items};
+use crate::duplicates::{expand, expand_items};
 use crate::generated::enums::{Alias, Condition, WrittenUnit};
 use crate::generated::mng;
 use crate::generated::mng_normalize;
@@ -14,21 +14,85 @@ use crate::token::{assign_positions, tokenize, Token, TokenKind};
 use crate::unicode::check_word_chars;
 use crate::Error;
 
-/// Per-token breakdown returned by [`Shaper::shape_detailed`].
+/// A written-unit item threaded through `expand` and `canonical_controls`.
+///
+/// Monomorphizing over `UnitItem` lets [`Shaper::shape`] run on bare [`WrittenUnit`] values with
+/// zero extra overhead while [`Shaper::shape_detailed`] runs the exact same expansion and control
+/// logic carrying each unit's originating token index.
+pub(crate) trait UnitItem: Copy {
+    fn unit(self) -> WrittenUnit;
+    fn with_unit(self, unit: WrittenUnit) -> Self;
+}
+
+impl UnitItem for WrittenUnit {
+    #[inline(always)]
+    fn unit(self) -> WrittenUnit {
+        self
+    }
+
+    #[inline(always)]
+    fn with_unit(self, unit: WrittenUnit) -> Self {
+        unit
+    }
+}
+
+/// A written unit tagged with the index of the [`Token`] that emitted it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SourcedUnit {
+    pub(crate) unit: WrittenUnit,
+    pub(crate) token_idx: usize,
+}
+
+impl UnitItem for SourcedUnit {
+    #[inline(always)]
+    fn unit(self) -> WrittenUnit {
+        self.unit
+    }
+
+    #[inline(always)]
+    fn with_unit(self, unit: WrittenUnit) -> Self {
+        SourcedUnit {
+            unit,
+            token_idx: self.token_idx,
+        }
+    }
+}
+
+/// Per-token breakdown returned by [`Shaper::shape_detailed`] (and [`Shaper::shape_detailed_raw`]).
+///
+/// `position`, `fvs`, and `condition` record the UTN #57 rule-pipeline input and variant-selection
+/// state before duplicate expansion and control canonicalization, whereas `written` holds the
+/// final written units attributed to this token in [`Shaper::shape_detailed`] (so concatenating
+/// `written` across all tokens equals [`Shaper::shape`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TokenDetail {
     /// The token's code point (MVS for NNBSP input).
     pub cp: char,
-    /// The letter's alias in this locale, if any (`None` for structural tokens).
+    /// The letter's alias in this locale, if any (`None` for structural tokens and letters without
+    /// variants in this locale).
     pub alias: Option<Alias>,
-    /// Structural position (`Isol` for structural tokens).
+    /// Structural position (`Isol` for structural tokens), recorded from the UTN #57 rule
+    /// pipeline before duplicate expansion and control canonicalization.
     pub position: Position,
-    /// The first FVS attached to the letter or MVS (Python reports only the first one).
+    /// The first FVS attached to the letter or MVS (Python reports only the first one), recorded
+    /// from the UTN #57 rule pipeline input state.
     pub fvs: Option<Fvs>,
-    /// The condition assigned by the rule pipeline.
+    /// The condition assigned by the UTN #57 rule pipeline (determines the variant selected before
+    /// duplicate expansion and control canonicalization).
     pub condition: Option<Condition>,
-    /// The resolved written units (empty for structural tokens).
+    /// The written units attributed to this token.
+    ///
+    /// In [`Shaper::shape_detailed`], these are the final canonical units after single-pass
+    /// duplicate expansion (`expand`, E1–E9) and control canonicalization (`canonical_controls`),
+    /// so concatenating `written` across all tokens equals [`Shaper::shape`]. Structural controls
+    /// carry `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]` when kept, and `[]` when merged into an
+    /// earlier identical control or dropped as redundant (`Nirugu` is never merged or dropped);
+    /// letters without variants in this locale carry `[]`.
+    ///
+    /// In the hidden [`Shaper::shape_detailed_raw`], `written` holds the raw pre-expansion,
+    /// pre-control-canonicalization units (with single-element structural units), so concatenating
+    /// `written` across all tokens equals [`Shaper::shape_raw`].
     pub written: Vec<WrittenUnit>,
 }
 
@@ -66,9 +130,10 @@ pub struct ShapeTrace {
     pub transitions: Vec<RuleTransition>,
     /// Condition of every token after all rules ran.
     pub final_conditions: Vec<Option<Condition>>,
-    /// Resolved written units of every token.
+    /// Raw UTN #57 resolved written units of every token (before duplicate expansion and control
+    /// canonicalization; empty for structural tokens).
     pub written_by_token: Vec<Vec<WrittenUnit>>,
-    /// The flattened shape (what [`Shaper::shape`] returns).
+    /// The flattened canonical shape (what [`Shaper::shape`] returns).
     pub shape: Vec<WrittenUnit>,
 }
 
@@ -508,22 +573,55 @@ impl Shaper {
         Ok(self.shape(a)? == self.shape(b)?)
     }
 
-    /// Per-token shaping breakdown (Python `shape_detailed`).
+    /// Per-token shaping breakdown aligned with [`Shaper::shape`] (Python `shape_detailed`).
+    ///
+    /// Returns one [`TokenDetail`] per token (letters, MVS/NNBSP, nirugu, ZWJ, and ZWNJ). Each
+    /// token's `position`, `fvs`, and `condition` record the UTN #57 rule-pipeline state before
+    /// duplicate expansion and control canonicalization, while `written` holds the final canonical
+    /// written units attributed to that token after single-pass `expand` (E1–E9) and
+    /// `canonical_controls`:
+    ///
+    /// - Structural controls emit `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]` when kept. When
+    ///   consecutive identical `Mvs`/`Zwj`/`Zwnj` controls merge, the first token retains the
+    ///   unit and subsequent merged tokens get `[]` (`Nirugu` never merges). Dropped redundant
+    ///   `Zwj`/`Zwnj` tokens get `[]`.
+    /// - Duplicate expansions (`E1–E9`) attribute all expanded units back to the originating
+    ///   token.
+    ///
+    /// For every valid input `text`, concatenating `written` across the returned details equals
+    /// [`Shaper::shape`] exactly. For pre-expansion, pre-control-canonicalization per-token units
+    /// matching [`Shaper::shape_raw`], see [`Shaper::shape_detailed_raw`].
     pub fn shape_detailed(&self, text: &str) -> Result<Vec<TokenDetail>, Error> {
+        let tokens = self.run_pipeline(text)?;
+        let canonical = canonical_units_sourced(&flatten_sourced(&tokens));
+        let mut written_by_token: Vec<Vec<WrittenUnit>> = vec![Vec::new(); tokens.len()];
+        for sourced in canonical {
+            written_by_token[sourced.token_idx].push(sourced.unit);
+        }
+        Ok(tokens
+            .iter()
+            .zip(written_by_token)
+            .map(|(token, written)| token_detail(token, written))
+            .collect())
+    }
+
+    /// Pre-expansion, pre-control-canonicalization per-token shaping breakdown matching
+    /// [`Shaper::shape_raw`] (Python `_shape_detailed_raw`).
+    ///
+    /// Every letter token carries its raw UTN #57 resolved written units (before `expand` E1–E9),
+    /// and every structural token carries its single-element control unit (`[Mvs]` / `[Nirugu]` /
+    /// `[Zwj]` / `[Zwnj]`), so concatenating `written` across all tokens equals
+    /// [`Shaper::shape_raw`] exactly.
+    ///
+    /// Not part of the public contract: it exists so offline tooling (such as the normalize-table
+    /// generator) and conformance checks can inspect raw per-token UTN #57 resolution. Everything
+    /// user-facing goes through [`Shaper::shape_detailed`].
+    #[doc(hidden)]
+    pub fn shape_detailed_raw(&self, text: &str) -> Result<Vec<TokenDetail>, Error> {
         let tokens = self.run_pipeline(text)?;
         Ok(tokens
             .iter()
-            .map(|token| TokenDetail {
-                cp: char::from_u32(token.cp).expect("token code points are scalar values"),
-                alias: token.alias,
-                position: token.position,
-                fvs: token.first_fvs(),
-                condition: token.condition,
-                written: token
-                    .written
-                    .map(<[WrittenUnit]>::to_vec)
-                    .unwrap_or_default(),
-            })
+            .map(|token| token_detail(token, raw_written(token).to_vec()))
             .collect())
     }
 
@@ -581,23 +679,56 @@ pub(crate) fn canonical_units(raw: &[WrittenUnit]) -> Vec<WrittenUnit> {
     canonical_controls(&expanded)
 }
 
-/// Flatten resolved tokens into the public shape.
+/// Same pipeline as [`canonical_units`], carrying each unit's source token index for
+/// [`Shaper::shape_detailed`].
+fn canonical_units_sourced(raw: &[SourcedUnit]) -> Vec<SourcedUnit> {
+    let expanded = expand_items(raw);
+    canonical_controls_items(&expanded)
+}
+
+/// Build a [`TokenDetail`] from a resolved [`Token`] and its attributed written units.
+fn token_detail(token: &Token, written: Vec<WrittenUnit>) -> TokenDetail {
+    TokenDetail {
+        cp: char::from_u32(token.cp).expect("token code points are scalar values"),
+        alias: token.alias,
+        position: token.position,
+        fvs: token.first_fvs(),
+        condition: token.condition,
+        written,
+    }
+}
+
+/// Raw written units emitted by one resolved token before duplicate expansion and control
+/// canonicalization. Structural tokens emit their single-element control unit; letters emit their
+/// resolved UTN #57 units (or `&[]` for letters without variants in this locale).
+fn raw_written(token: &Token) -> &'static [WrittenUnit] {
+    match token.kind {
+        TokenKind::Mvs => &[WrittenUnit::Mvs],
+        TokenKind::Nirugu => &[WrittenUnit::Nirugu],
+        TokenKind::Zwj => &[WrittenUnit::Zwj],
+        TokenKind::Zwnj => &[WrittenUnit::Zwnj],
+        TokenKind::Letter => token.written.unwrap_or(&[]),
+    }
+}
+
+/// Flatten resolved tokens into the raw engine unit sequence.
 pub(crate) fn flatten(tokens: &[Token]) -> Vec<WrittenUnit> {
     let mut shape = Vec::with_capacity(tokens.len() * 2);
     for token in tokens {
-        match token.kind {
-            TokenKind::Mvs => shape.push(WrittenUnit::Mvs),
-            TokenKind::Nirugu => shape.push(WrittenUnit::Nirugu),
-            TokenKind::Zwj => shape.push(WrittenUnit::Zwj),
-            TokenKind::Zwnj => shape.push(WrittenUnit::Zwnj),
-            TokenKind::Letter => {
-                if let Some(written) = token.written {
-                    shape.extend_from_slice(written);
-                }
-            }
-        }
+        shape.extend_from_slice(raw_written(token));
     }
     shape
+}
+
+/// Flatten resolved tokens into raw sourced units tagged with each unit's originating token index.
+fn flatten_sourced(tokens: &[Token]) -> Vec<SourcedUnit> {
+    let mut units = Vec::with_capacity(tokens.len() * 2);
+    for (token_idx, token) in tokens.iter().enumerate() {
+        for &unit in raw_written(token) {
+            units.push(SourcedUnit { unit, token_idx });
+        }
+    }
+    units
 }
 
 // ── context helpers shared with the rules (Python `_prev_letter` & co.), returning indices ──
@@ -754,8 +885,17 @@ mod tests {
             ]
         );
         assert_eq!(details[3].cp, '\u{180E}'); // NNBSP folded into MVS
-        assert_eq!(details[3].written, Vec::<WrittenUnit>::new());
+        assert_eq!(details[3].written, vec![WrittenUnit::Mvs]);
         assert_eq!(details[0].alias, Some(Alias::T));
+        assert_eq!(
+            details
+                .iter()
+                .flat_map(|d| d.written.iter().copied())
+                .collect::<Vec<_>>(),
+            shaper
+                .shape("\u{1832}\u{1820}\u{182F}\u{202F}\u{1820}")
+                .unwrap()
+        );
         let trace = shaper.trace("\u{1820}").unwrap();
         assert_eq!(trace.positions, vec![Position::Isol]);
         assert!(trace.transitions.is_empty());
@@ -947,5 +1087,9 @@ mod tests {
         assert_eq!(shaper.shape("\u{181A}").unwrap(), Vec::<WrittenUnit>::new());
         let details = shaper.shape_detailed("\u{181A}").unwrap();
         assert_eq!(details[0].alias, None);
+        assert!(details[0].written.is_empty());
+        let raw_details = shaper.shape_detailed_raw("\u{181A}").unwrap();
+        assert_eq!(raw_details[0].alias, None);
+        assert!(raw_details[0].written.is_empty());
     }
 }

@@ -11,6 +11,8 @@ compatibility shim and the console-script entry point.
 绑定层测试:字典格式、异常映射与文案、版本一致、兼容 shim 与命令行入口。
 """
 import importlib.metadata
+import json
+import random
 import re
 import subprocess
 import sys
@@ -19,7 +21,8 @@ from pathlib import Path
 
 import mongol_norm
 from mongol_norm import MongolianShaper, NormalizationFallbackError
-from tests._support import empty_table_shaper, needs_testing_hook, run_cli
+from tests._support import empty_table_shaper, fixture_path, needs_testing_hook, run_cli
+from tests.test_canonical_golden import _all_corpus_words
 
 SAIN = "ᠰᠠᠢᠨ"
 MONGGOL = "ᠮᠣᠩᠭᠣᠯ"
@@ -31,7 +34,8 @@ class TestShapeDetailed(unittest.TestCase):
         cls.shaper = MongolianShaper(locale="MNG")
 
     def test_exact_records_for_fvs_mvs_and_nnbsp(self):
-        # b a g+FVS2 MVS a NNBSP y i n: an FVS'd letter, a chachlag vowel after
+        # b a g+FVS2 MVS a NNBSP y i n: an FVS'd letter (whose final G expands
+        # via E6 to ['I', 'Aa'] in public shape_detailed), a chachlag vowel after
         # MVS, and a particle after NNBSP (which shaping treats as MVS).
         # (Escapes: the format controls are invisible and editors mangle them.)
         text = "ᠪᠠᠭ\u180C\u180Eᠠ\u202Fᠶᠢᠨ"
@@ -41,13 +45,13 @@ class TestShapeDetailed(unittest.TestCase):
             {"cp": "U+1820", "alias": "a", "position": "medi",
              "fvs": "", "condition": "", "written": ["A"]},
             {"cp": "U+182D", "alias": "g", "position": "fina",
-             "fvs": "+FVS2", "condition": "", "written": ["G"]},
+             "fvs": "+FVS2", "condition": "", "written": ["I", "Aa"]},
             {"cp": "U+180E", "alias": "mvs", "position": "isol",
-             "fvs": "", "condition": "", "written": []},
+             "fvs": "", "condition": "", "written": ["Mvs"]},
             {"cp": "U+1820", "alias": "a", "position": "isol",
              "fvs": "", "condition": "chachlag", "written": ["Aa"]},
             {"cp": "U+180E", "alias": "mvs", "position": "isol",
-             "fvs": "", "condition": "", "written": []},
+             "fvs": "", "condition": "", "written": ["Mvs"]},
             {"cp": "U+1836", "alias": "y", "position": "init",
              "fvs": "", "condition": "particle", "written": ["I"]},
             {"cp": "U+1822", "alias": "i", "position": "medi",
@@ -55,6 +59,14 @@ class TestShapeDetailed(unittest.TestCase):
             {"cp": "U+1828", "alias": "n", "position": "fina",
              "fvs": "", "condition": "devsger", "written": ["A"]},
         ])
+        raw_details = self.shaper._shape_detailed_raw(text)
+        self.assertEqual(raw_details[2]["written"], ["G"])
+        self.assertEqual(raw_details[3]["written"], ["Mvs"])
+        self.assertEqual(raw_details[5]["written"], ["Mvs"])
+        self.assertEqual(
+            [unit for detail in raw_details for unit in detail["written"]],
+            self.shaper._shape_raw(text),
+        )
 
     def test_fvs_labels(self):
         cases = [
@@ -70,18 +82,22 @@ class TestShapeDetailed(unittest.TestCase):
                 self.assertEqual(len(details), 1)
                 self.assertEqual(details[0]["fvs"], label)
 
-    def test_structural_tokens_use_their_control_aliases(self):
-        for text, cp, alias in [
-            ("\u180Aᠣ", "U+180A", "nirugu"),   # nirugu o
-            ("\u200Dᠳ", "U+200D", "zwj"),      # ZWJ d
-            ("\u200Cᠳ", "U+200C", "zwnj"),     # ZWNJ d
-            ("\u180E", "U+180E", "mvs"),            # MVS
-            ("\u202F", "U+180E", "mvs"),            # NNBSP reads as MVS
+    def test_structural_tokens_use_their_control_aliases_and_units(self):
+        for text, cp, alias, expected_written, expected_raw in [
+            ("\u180Aᠣ", "U+180A", "nirugu", ["Nirugu"], ["Nirugu"]),     # nirugu o
+            ("\u200Dᠳ", "U+200D", "zwj", [], ["Zwj"]),                   # dropped ZWJ + d
+            ("\u200Dᠨᠠ", "U+200D", "zwj", ["Zwj"], ["Zwj"]),             # kept ZWJ + n a
+            ("\u200Cᠳ", "U+200C", "zwnj", [], ["Zwnj"]),                 # dropped ZWNJ + d
+            ("\u200C", "U+200C", "zwnj", ["Zwnj"], ["Zwnj"]),            # lone ZWNJ kept
+            ("\u180E", "U+180E", "mvs", ["Mvs"], ["Mvs"]),               # MVS
+            ("\u202F", "U+180E", "mvs", ["Mvs"], ["Mvs"]),               # NNBSP reads as MVS
         ]:
             with self.subTest(text=text):
                 first = self.shaper.shape_detailed(text)[0]
+                first_raw = self.shaper._shape_detailed_raw(text)[0]
                 self.assertEqual((first["cp"], first["alias"]), (cp, alias))
-                self.assertEqual(first["written"], [])
+                self.assertEqual(first["written"], expected_written)
+                self.assertEqual(first_raw["written"], expected_raw)
                 self.assertEqual(first["fvs"], "")
                 self.assertEqual(first["condition"], "")
 
@@ -89,32 +105,124 @@ class TestShapeDetailed(unittest.TestCase):
         words = [
             SAIN, MONGGOL,
             "\u180Aᠣ\u180A",                    # nirugu o nirugu
-            "\u200Dᠳ",                          # ZWJ d
-            "ᠲᠠᠯ\u180Eᠠ",        # t a l MVS a
+            "\u180A\u180A",                     # nirugu nirugu (never merges)
+            "\u200Dᠳ",                          # ZWJ d (dropped ZWJ + Dd -> O A)
+            "ᠲᠠᠯ\u180Eᠠ",                       # t a l MVS a
+            "ᠲᠠᠯ\u202Fᠠ",                       # t a l NNBSP a
+            "ᠪᠠ",                               # E8: B + Aa -> B + A Aa
+            "ᠪ\u200Dᠠ\u180B",                   # E8 across ZWJ
+            "ᠪ\u200Cᠠ\u180C",                   # Z-Keep ZWNJ
+            "ᠠ\u1829",                          # E6 multi-unit ng: [A, G] -> [A, I, Aa]
+            "ᠡ",                                # E9: A:isol -> A Aa
+            "\u200D\u200Dᠨᠠ",                   # merged ZWJ+ZWJ
+            "ᠠ\u180E\u180Eᠠ",                   # merged MVS+MVS
+            "ᠪ\u200C\u200Cᠠ\u180C",             # merged ZWNJ+ZWNJ
+            "\u200C\u200D\u200C",               # ZWNJ + ZWJ + ZWNJ -> first ZWNJ kept
+            "ᠠᠯ\u200D\u200C\u200Dᠨᠠ",           # dropped ZWNJ + merged/dropped ZWJs
+            "\u181A",                           # unmapped Mongolian letter
+            "\u180B",                           # orphan leading FVS
+            "ᠠ\u180B\u180C",                    # stacked FVS
         ]
         for text in words:
             with self.subTest(text=text):
                 details = self.shaper.shape_detailed(text)
+                raw_details = self.shaper._shape_detailed_raw(text)
+                self.assertEqual(len(details), len(raw_details))
                 for detail in details:
                     self.assertEqual(
                         set(detail),
                         {"cp", "alias", "position", "fvs", "condition", "written"},
                     )
-                # shape_detailed reports each token's own written units, so the
-                # concatenation is the RAW sequence — shape() unifies the nine duplicate
-                # encodings, which is a whole-word rewrite no single token can carry.
-                # shape_detailed 报告每个 token 自身的书写单元,故拼接结果是原始序列。
                 self.assertEqual(
                     [unit for detail in details for unit in detail["written"]],
-                    [unit for unit in self.shaper._shape_raw(text)
-                     if unit not in ("Mvs", "Nirugu", "Zwj", "Zwnj")],
+                    self.shaper.shape(text),
                 )
+                self.assertEqual(
+                    [unit for detail in raw_details for unit in detail["written"]],
+                    self.shaper._shape_raw(text),
+                )
+
+    def test_expand_and_control_merge_attribution(self):
+        # Consecutive control merges keep the first control token and clear later ones.
+        mvs2 = self.shaper.shape_detailed("ᠠ\u180E\u180Eᠠ")
+        self.assertEqual([d["written"] for d in mvs2], [["A", "A"], ["Mvs"], [], ["Aa"]])
+        zwj2 = self.shaper.shape_detailed("\u200D\u200Dᠨᠠ")
+        self.assertEqual([d["written"] for d in zwj2], [["Zwj"], [], ["N"], ["A"]])
+        zwnj2 = self.shaper.shape_detailed("ᠪ\u200C\u200Cᠠ\u180C")
+        self.assertEqual([d["written"] for d in zwnj2], [["B"], ["Zwnj"], [], ["Aa"]])
+        zwnj_zwj_zwnj = self.shaper.shape_detailed("\u200C\u200D\u200C")
+        self.assertEqual([d["written"] for d in zwnj_zwj_zwnj], [["Zwnj"], [], []])
+        # Multi-unit ng expansion ([A, G] -> [A, I, Aa]) stays on the ng token.
+        ng = self.shaper.shape_detailed("ᠠᠩ")
+        self.assertEqual([d["written"] for d in ng], [["A", "A"], ["A", "I", "Aa"]])
+        ng_raw = self.shaper._shape_detailed_raw("ᠠᠩ")
+        self.assertEqual([d["written"] for d in ng_raw], [["A", "A"], ["A", "G"]])
+        # E8 across ZWJ attributes [A, Aa] to the final vowel and [] to the dropped ZWJ.
+        bowed_zwj = self.shaper.shape_detailed("ᠪ\u200Dᠠ\u180B")
+        self.assertEqual([d["written"] for d in bowed_zwj], [["B"], [], ["A", "Aa"]])
+
+    def test_corpora_golden_and_random_sequences_align(self):
+        # All core-hud.tsv, eac-hud.tsv, and inline corpus words.
+        for word in set(_all_corpus_words()):
+            details = self.shaper.shape_detailed(word)
+            raw_details = self.shaper._shape_detailed_raw(word)
+            self.assertEqual(
+                [u for d in details for u in d["written"]],
+                self.shaper.shape(word),
+            )
+            self.assertEqual(
+                [u for d in raw_details for u in d["written"]],
+                self.shaper._shape_raw(word),
+            )
+
+        with fixture_path("golden", "mng-canonical-v1.jsonl").open(encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                record = json.loads(line)
+                if record.get("type") != "vector":
+                    continue
+                word = "".join(chr(cp) for cp in record["input_cps"])
+                details = self.shaper.shape_detailed(word)
+                raw_details = self.shaper._shape_detailed_raw(word)
+                self.assertEqual(
+                    [u for d in details for u in d["written"]],
+                    self.shaper.shape(word),
+                )
+                self.assertEqual(
+                    [u for d in raw_details for u in d["written"]],
+                    self.shaper._shape_raw(word),
+                )
+
+        alphabet = [
+            0x1820, 0x1821, 0x1822, 0x1823, 0x1824, 0x1828, 0x1829, 0x182A,
+            0x182B, 0x182C, 0x182D, 0x182F, 0x1833, 0x1839, 0x183A, 0x183B,
+            0x1842, 0x181A, 0x180B, 0x180C, 0x180D, 0x180F, 0x180E, 0x202F,
+            0x180A, 0x200D, 0x200C,
+        ]
+        rng = random.Random(20261129)
+        for _ in range(2000):
+            text = "".join(chr(rng.choice(alphabet)) for _ in range(rng.randrange(12)))
+            details = self.shaper.shape_detailed(text)
+            raw_details = self.shaper._shape_detailed_raw(text)
+            self.assertEqual(
+                [u for d in details for u in d["written"]],
+                self.shaper.shape(text),
+            )
+            self.assertEqual(
+                [u for d in raw_details for u in d["written"]],
+                self.shaper._shape_raw(text),
+            )
 
     def test_rejects_non_mongolian_input_like_shape(self):
         with self.assertRaisesRegex(
                 ValueError, r"non-Mongolian character 'H' \(U\+0048\) at index 0"):
             self.shaper.shape_detailed("Hello")
+        with self.assertRaisesRegex(
+                ValueError, r"non-Mongolian character 'H' \(U\+0048\) at index 0"):
+            self.shaper._shape_detailed_raw("Hello")
         self.assertEqual(self.shaper.shape_detailed(""), [])
+        self.assertEqual(self.shaper._shape_detailed_raw(""), [])
 
 
 class TestTrace(unittest.TestCase):
@@ -217,6 +325,7 @@ class TestErrorMapping(unittest.TestCase):
             lambda: shaper.shape("Hello"),
             lambda: shaper.shape_str("Hello"),
             lambda: shaper.shape_detailed("Hello"),
+            lambda: shaper._shape_detailed_raw("Hello"),
             lambda: shaper.trace("Hello"),
             lambda: shaper.normalize("Hello"),
             lambda: shaper.normalize("Hello", strict=False),

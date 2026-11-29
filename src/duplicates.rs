@@ -16,10 +16,11 @@
 //! ```
 //!
 //! So the public [`Shaper::shape`](crate::Shaper::shape) — and everything built on it:
-//! `same_shape`, `canonical_units`, `canonical_positioned_units`, `trace`, `FontShaper::shape` —
-//! sees the expansion-only sequence and never merges two letters. The engine's own output, which
-//! is what the standard's vectors describe, remains available as
-//! [`Shaper::shape_raw`](crate::Shaper::shape_raw).
+//! `same_shape`, `shape_detailed`, `canonical_units`, `canonical_positioned_units`, `trace.shape`,
+//! `FontShaper::shape` — sees the expansion-only sequence and never merges two letters. The
+//! engine's own pre-expansion output, which is what the standard's vectors describe, remains
+//! available as [`Shaper::shape_raw`](crate::Shaper::shape_raw) (and per token as
+//! [`Shaper::shape_detailed_raw`](crate::Shaper::shape_detailed_raw)).
 //!
 //! # Shaping: single-pass pre-control expansion (`expand`, E1–E9)
 //!
@@ -79,6 +80,7 @@
 
 use crate::generated::enums::WrittenUnit;
 use crate::normalize::{is_joiner, slot_position};
+use crate::shaper::UnitItem;
 use crate::tables::Position;
 
 /// Whether `unit` is one of the seven Hudum bowed written units (`B`, `P`, `F`, `G`, `Gx`, `K`,
@@ -121,12 +123,12 @@ fn unit_expansion(unit: WrittenUnit, position: Position) -> Option<&'static [Wri
 
 /// Whether `prefix` ends with one or more `Zwj` units immediately preceded by a bowed written unit
 /// (never crossing `Nirugu`, `Mvs`, or `Zwnj`).
-fn preceded_by_bowed_through_zwj(prefix: &[WrittenUnit]) -> bool {
+fn preceded_by_bowed_through_zwj<T: UnitItem>(prefix: &[T]) -> bool {
     let mut i = prefix.len();
-    while i > 0 && prefix[i - 1] == WrittenUnit::Zwj {
+    while i > 0 && prefix[i - 1].unit() == WrittenUnit::Zwj {
         i -= 1;
     }
-    i > 0 && is_bowed(prefix[i - 1])
+    i > 0 && is_bowed(prefix[i - 1].unit())
 }
 
 /// Expand all nine visual duplicate encodings (rules E1–E9) in a single pass into one flat `Vec`.
@@ -136,51 +138,64 @@ fn preceded_by_bowed_through_zwj(prefix: &[WrittenUnit]) -> bool {
 /// and `A:isol` (`A Aa`) — are already in place when redundant ZWJ/ZWNJ rules inspect their
 /// neighbors.
 pub(crate) fn expand(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
+    expand_items(shape)
+}
+
+/// Generic single-pass duplicate expansion (E1–E9) that preserves per-unit metadata carried by `T`.
+///
+/// Every expanded unit inherits the metadata (e.g. source token index) of the unit that was
+/// expanded.
+pub(crate) fn expand_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
     let mut out = Vec::with_capacity(shape.len() + 2);
     let mut start = 0;
     while start < shape.len() {
-        if shape[start].is_structural() {
+        if shape[start].unit().is_structural() {
             out.push(shape[start]);
             start += 1;
             continue;
         }
         let mut end = start;
-        while end < shape.len() && !shape[end].is_structural() {
+        while end < shape.len() && !shape[end].unit().is_structural() {
             end += 1;
         }
         let chain = &shape[start..end];
-        let left_tok = start.checked_sub(1).map(|i| shape[i]);
+        let left_tok = start.checked_sub(1).map(|i| shape[i].unit());
         let pad_left = usize::from(left_tok.is_some_and(is_joiner));
-        let pad_right = usize::from(end < shape.len() && is_joiner(shape[end]));
+        let pad_right = usize::from(end < shape.len() && is_joiner(shape[end].unit()));
 
         let out_start = out.len();
-        for (index, &unit) in chain.iter().enumerate() {
+        for (index, &item) in chain.iter().enumerate() {
             match unit_expansion(
-                unit,
+                item.unit(),
                 chain_position(index, chain.len(), pad_left, pad_right),
             ) {
-                Some(expanded) => out.extend_from_slice(expanded),
-                None => out.push(unit),
+                Some(expanded) => {
+                    for &unit in expanded {
+                        out.push(item.with_unit(unit));
+                    }
+                }
+                None => out.push(item),
             }
         }
 
         if pad_right == 0 {
             let new_len = out.len() - out_start;
             let last_idx = out.len() - 1;
-            match out[last_idx] {
+            let last_item = out[last_idx];
+            match last_item.unit() {
                 // E8: <bowed> [Zwj*] Aa:fina → <bowed> [Zwj*] A + Aa.
                 WrittenUnit::Aa
-                    if (new_len >= 2 && is_bowed(out[last_idx - 1]))
+                    if (new_len >= 2 && is_bowed(out[last_idx - 1].unit()))
                         || (new_len == 1
                             && left_tok == Some(WrittenUnit::Zwj)
                             && preceded_by_bowed_through_zwj(&out[..out_start])) =>
                 {
-                    out[last_idx] = WrittenUnit::A;
-                    out.push(WrittenUnit::Aa);
+                    out[last_idx] = last_item.with_unit(WrittenUnit::A);
+                    out.push(last_item.with_unit(WrittenUnit::Aa));
                 }
                 // E9: A:isol → A + Aa (standalone A with no adjacent joiner).
                 WrittenUnit::A if pad_left == 0 && new_len == 1 => {
-                    out.push(WrittenUnit::Aa);
+                    out.push(last_item.with_unit(WrittenUnit::Aa));
                 }
                 _ => {}
             }

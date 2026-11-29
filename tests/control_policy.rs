@@ -107,6 +107,37 @@ fn raw_units_and_positions_precede_control_canonicalization() {
         details.iter().filter(|unit| unit.cp == '\u{200C}').count(),
         3
     );
+    assert_eq!(
+        details
+            .iter()
+            .map(|detail| detail.written.as_slice())
+            .collect::<Vec<_>>(),
+        vec![
+            &[][..],
+            &[B][..],
+            &[][..],
+            &[][..],
+            &[Mvs][..],
+            &[][..],
+            &[Aa][..],
+        ]
+    );
+    let raw_details = shaper.shape_detailed_raw(&text).unwrap();
+    assert_eq!(
+        raw_details
+            .iter()
+            .map(|detail| detail.written.as_slice())
+            .collect::<Vec<_>>(),
+        vec![
+            &[Zwnj][..],
+            &[B][..],
+            &[Zwnj][..],
+            &[Zwnj][..],
+            &[Mvs][..],
+            &[Mvs][..],
+            &[Aa][..],
+        ]
+    );
 }
 
 #[test]

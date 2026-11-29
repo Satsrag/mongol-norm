@@ -283,6 +283,12 @@ fn shape_raw_and_diagnostics_keep_every_zwj() {
     let detailed = shaper.shape_detailed(&format!("{ZWJ}{D}")).unwrap();
     assert_eq!(detailed.len(), 2);
     assert_eq!(detailed[0].cp, '\u{200D}');
+    assert_eq!(detailed[0].written, Vec::<WrittenUnit>::new());
+    assert_eq!(detailed[1].written, [W::O, W::A]);
+    let detailed_raw = shaper.shape_detailed_raw(&format!("{ZWJ}{D}")).unwrap();
+    assert_eq!(detailed_raw.len(), 2);
+    assert_eq!(detailed_raw[0].written, [W::Zwj]);
+    assert_eq!(detailed_raw[1].written, [W::Dd]);
     let trace = shaper.trace(&format!("{ZWJ}{D}")).unwrap();
     assert_eq!(trace.positions.len(), 2);
     assert_eq!(trace.shape, shaper.shape(&format!("{ZWJ}{D}")).unwrap());

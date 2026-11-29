@@ -30,8 +30,9 @@ the sections below.
 
 ## Control-character post-processing
 
-After raw shaping, public shape (`Shaper::shape`, `FontShaper::shape`, `canonical_units`,
-`canonical_positioned_units`, `trace.shape`) runs a two-stage, **pure single-pass expansion** pipeline:
+After raw shaping, public shape (`Shaper::shape`, `Shaper::shape_detailed`, `FontShaper::shape`,
+`canonical_units`, `canonical_positioned_units`, `trace.shape`) runs a two-stage, **pure single-pass
+expansion** pipeline:
 
 ```text
 Shaping:       raw ─► expand (E1–E9) ─► canonical_controls
@@ -69,8 +70,10 @@ Earlier kept breaks are retried in the next round. For example,
 `N+Zwnj+B+Zwnj+I` becomes `N+Zwnj+B+I` in the first ZWNJ scan, then `N+B+I` in the next.
 Likewise `Mvs+Zwnj+Mvs` becomes `Mvs+Mvs`, and only the next round merges the MVS run.
 The positioned-unit API validates the original records before inserting implicit ZWJs
-and applying the shared policy. Raw shaping, detailed records, and trace tokens retain
-their original semantics.
+and applying the shared policy. Raw shaping (`shape_raw`, `shape_detailed_raw`) and
+`trace.written_by_token` retain their pre-canonicalization semantics, while `shape_detailed`
+runs the same single-pass pipeline with source token indices so its `written` units align exactly
+with `shape` (keeping `position` / `fvs` / `condition` from the UTN #57 rule input state).
 
 ## Redundant ZWJ
 
@@ -87,10 +90,12 @@ on the written-unit sequence after the rules resolved every letter and `expand` 
 for example, E8 expands `ᠪ‍ᠠ᠋` (`B Zwj Aa`) to `B Zwj A Aa` and the filter then drops the interior
 `Zwj` to give `B A Aa`, while `‍ᠭ` (`Zwj G`) expands to `Zwj I Aa` and drops its now-redundant
 leading `Zwj` to give `I Aa` — and it is
-the same function for `shape`, `trace`, `canonical_units`, `FontShaper::shape`, and
-`normalize_written_units`, so `[L, I, Zwj, Aa]` and the
-text `ᠯᠢ‍ᠡ᠋` are one contract. `shape_raw`, `shape_detailed` and the trace tokens keep every
-ZWJ of the input. Everything below is about written units: a *letter unit* is any written unit
+the same function for `shape`, `shape_detailed`, `trace.shape`, `canonical_units`,
+`FontShaper::shape`, and `normalize_written_units`, so `[L, I, Zwj, Aa]` and the
+text `ᠯᠢ‍ᠡ᠋` are one contract. `shape_raw`, `shape_detailed_raw` and the trace tokens keep every
+ZWJ of the input; `shape_detailed` keeps every token record (with its UTN #57 `position` / `fvs` /
+`condition`) and sets `written` to `["Zwj"]` for surviving joiners and `[]` for dropped or
+merged ones. Everything below is about written units: a *letter unit* is any written unit
 other than the structural `Mvs`, `Nirugu`, `Zwj` and `Zwnj` (`WrittenUnit::is_structural`), and `U` names
 one such unit.
 
@@ -193,7 +198,9 @@ chain-final `[Zwj*] Aa` (which would grow an extra tooth via the forced bowed li
 and `B Zwnj Zwj Aa` both keep `Zwnj` as `B Zwnj Aa`, and `A B Zwj Zwnj Aa` stays `A B Zwj Zwnj Aa`);
 a remaining break still splits letter chains for normalization contraction (`L I Zwnj Aa` stays
 `L I Zwnj Aa`, while `l i e᠋` is `L I Aa` and encodes to `ᠯᠭ᠌`).
-`shape_raw`, `shape_detailed` and the trace tokens keep every ZWNJ.
+`shape_raw`, `shape_detailed_raw` and the trace tokens keep every ZWNJ; `shape_detailed` keeps
+every token record and sets `written` to `["Zwnj"]` for surviving breaks and `[]` for dropped or
+merged ones.
 
 ## Duplicate encodings
 
@@ -277,24 +284,34 @@ Expansion never manufactures a bowed context: ᠲᠡᠳ᠌ᠡ᠋ (`T A Dd Aa`) e
 (since `O` is not bowed, neither E8 nor C2 fires), and `B H Aa` expands to `B A A Aa`. Both
 interactions are regression-tested.
 
-Everything user-facing in shaping (`shape`, `shape_str`, `same_shape`, `canonical_units`,
-`canonical_positioned_units`, `trace.shape`, `FontShaper::shape`) sees the expanded sequence; the
-shaping call sites (`shaper.rs`, `controls.rs`, `font.rs`) never invoke `contract`, which is
-called exclusively by `normalize.rs`. `normalize_written_units` still accepts both expanded and raw/pre-v0.5.0 contracted
-sequences as input, applies `canonical_units` then `contract`, and produces the exact same
-canonical Unicode text. ᠠᠷᠠᠳ and ᠠᠷᠠᠤᠠ are one visible word, and now one shape and one canonical
-text; ᠪᠠ, ᠪᠠᠠ᠋, and ᠪ‍ᠠ᠋ all shape to `B A Aa` and normalize to `ᠪᠠ᠋`, while ᠪ‌ᠠ᠌ keeps its
-tooth-preventing break as `B Zwnj Aa`.
+Everything user-facing in shaping (`shape`, `shape_str`, `same_shape`, `shape_detailed`,
+`canonical_units`, `canonical_positioned_units`, `trace.shape`, `FontShaper::shape`) sees the
+expanded sequence; the shaping call sites (`shaper.rs`, `controls.rs`, `font.rs`) never invoke
+`contract`, which is called exclusively by `normalize.rs`. `normalize_written_units` still accepts
+both expanded and raw/pre-v0.5.0 contracted sequences as input, applies `canonical_units` then
+`contract`, and produces the exact same canonical Unicode text. ᠠᠷᠠᠳ and ᠠᠷᠠᠤᠠ are one visible
+word, and now one shape and one canonical text; ᠪᠠ, ᠪᠠᠠ᠋, and ᠪ‍ᠠ᠋ all shape to `B A Aa` and
+normalize to `ᠪᠠ᠋`, while ᠪ‌ᠠ᠌ keeps its tooth-preventing break as `B Zwnj Aa`.
 
 UTN #57 and GB/T 25914-2023 keep all nine as distinct written units — their EAC vectors spell
 ᠠᠷᠭᠠᠯ as `A A R Hx A L` — and the engine still produces them. The standard's own sequence stays
 reachable through `Shaper::shape_raw` (Python: `MongolianShaper._shape_raw`), which is what the
-conformance suites compare against. It is **not part of the public contract**: it is
-`#[doc(hidden)]` and may change to unify further duplicates without a major bump.
+conformance suites compare against, and per token through `Shaper::shape_detailed_raw` (Python:
+`MongolianShaper._shape_detailed_raw`), which `python/scripts/gen_normalize_table.py` uses to probe
+raw per-letter UTN #57 resolution. Both are **not part of the public contract**: they are
+`#[doc(hidden)]` and may change without a major bump.
 
-`shape_detailed` and `trace`'s `written_by_token` report each token's own units, so they are raw
-too — unification is a whole-word rewrite that no single token can carry. `trace`'s `shape` field
-is the public, unified sequence.
+Because `shape` now unifies duplicates strictly by 1 → 2 expansion (`expand`, E1–E9) and never
+merges two letters, `shape_detailed` runs the exact same `expand → canonical_controls` pipeline
+while tagging each unit with its originating token index: expanded units stay on their originating
+token, kept structural controls emit single-element `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]`
+(merging `Mvs+` / `Zwj+` / `Zwnj+` retains the first token and sets subsequent duplicates to `[]`;
+`Nirugu` never merges), and dropped controls get `[]`. Concatenating `written` across
+`shape_detailed` therefore equals `shape` on every valid input (and symmetrically, concatenating
+`written` across `shape_detailed_raw` equals `shape_raw`), while `position` / `fvs` / `condition`
+continue to record the UTN #57 rule-pipeline input/variant state. `trace`'s `written_by_token`
+keeps its original raw UTN #57 debugging semantics (empty `[]` for structural tokens) for
+`mng-phase-trace-v1.json`, while `trace`'s `shape` field is the public, unified sequence.
 
 ## Normalization strategy
 
