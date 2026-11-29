@@ -102,8 +102,11 @@ cargo clippy --manifest-path web/wasm/Cargo.toml --target wasm32-unknown-unknown
 
 ## Font provenance
 
-`public/fonts/hudum.otf` is the font previously generated from
-Kushim-Jiang/mongolian commit `37aa567`; it is bundled unchanged. Its Noto
-outlines use SIL OFL 1.1, and mongfontbuilder's generated rules use MIT.
-Provenance, checksum, and both license notices are in `public/fonts/` and ship
-with the static site.
+`public/fonts/hudum.otf` is the unstripped Hudum font generated from the
+Kushim-Jiang/mongolian commit pinned in [`fonts/mongfontbuilder.json`](../fonts/mongfontbuilder.json)
+and kept in sync (and checked in CI) by
+[`python/scripts/gen_font_shaper.py`](../python/scripts/gen_font_shaper.py); it is
+bundled unchanged. Its Noto outlines use SIL OFL 1.1, and mongfontbuilder's
+generated rules use MIT. Exact commit provenance, SHA-256 checksum, and both
+license notices are in `public/fonts/` (`NOTICE.txt`, `OFL.txt`, and
+`mongfontbuilder-LICENSE.txt`) and ship with the static site.

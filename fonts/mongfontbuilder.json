@@ -1,17 +1,17 @@
 {
   "repository": "https://github.com/Kushim-Jiang/mongolian",
-  "commit": "c695f9641be6b562244e5f6974ca40af9df595c5",
-  "committed": "2026-10-14T22:10:12+08:00",
-  "mongfontbuilder_version": "0.15.3",
+  "commit": "37026ad7909628a588f06b348a03ec168933ea75",
+  "committed": "2026-11-18T22:18:20+08:00",
+  "mongfontbuilder_version": "0.15.4",
   "build": "cd mongfontbuilder && uv run python tests/build.py --only hudum",
   "source": {
     "path": "mongfontbuilder/temp/hudum.otf",
-    "sha256": "db11e6d16a0919268aced0513eddf8ede9d3fb277474d370daaa5e9bb9d480ce",
+    "sha256": "f203d0d0ca994a6d92444f40aa183c5b6b2e93a95d238e81049bb46739ff96ee",
     "bytes": 191212
   },
   "font": {
     "path": "fonts/hudum.otf",
-    "sha256": "dadaf7b97a398f7216a32fc53bff4f4bbce137e3b6762a0253c37fce3b84199d",
+    "sha256": "d4119b88730bdfbdb28255309f4eb0583abf319c56fe858e970bd837a39347dc",
     "bytes": 30304,
     "glyphs": 976
   },

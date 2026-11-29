@@ -2,14 +2,14 @@ hudum.otf
 =========
 
 This is the Hudum test font built from Kushim-Jiang/mongolian (formerly
-mongfontbuilder), commit 37aa567, using:
+mongfontbuilder), commit 37026ad, using:
 
     cd mongfontbuilder
     uv run python tests/build.py --only hudum
 
 Source: https://github.com/Kushim-Jiang/mongolian
 Build output: mongfontbuilder/temp/hudum.otf
-SHA-256: 343cc9fafca50eb2376e8dd25106952d6b99d861c5649559eee1f261f3687f19
+SHA-256: f203d0d0ca994a6d92444f40aa183c5b6b2e93a95d238e81049bb46739ff96ee
 
 The generated font is bundled unchanged. Its outlines derive from Noto Sans
 Mongolian. The source UFO and generated font carry:

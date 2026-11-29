@@ -92,20 +92,21 @@ python python/scripts/gen_font_shaper.py --check
 
 ### Updating the bundled shaping font
 
-The font backend tracks one upstream commit, pinned in `fonts/mongfontbuilder.json`. To move it
-(needs `git`, `uv` and network access; the checkout's own environment supplies fontTools and
-mongfontbuilder — nothing of mongfontbuilder is distributed, only the stripped font):
+The font backend and web playground track one upstream commit, pinned in
+`fonts/mongfontbuilder.json`. To move it (needs `git`, `uv` and network access; the checkout's own
+environment supplies fontTools and mongfontbuilder — nothing of mongfontbuilder is distributed,
+only the stripped shaping font for the crate and the unstripped font for the web playground):
 
 ```bash
 python3 python/scripts/gen_font_shaper.py --commit <full SHA>   # clone, build, strip, regenerate
 cargo test -p mongol-norm --features font
 ```
 
-It rewrites `fonts/`, `src/generated/font_hudum.rs` and `tests/data/mongfontbuilder/`, and refuses a
-font that shows a written unit the rule data (`MNG.json`) does not have. Review the diff of
-`fonts/hudum.glyphs.txt` and of the suites, then update the expected-failure list in
-`tests/font_suites.rs` and the pinned disagreements in `tests/font_vs_engine.rs` where the run
-tells you to.
+It rewrites `fonts/`, `src/generated/font_hudum.rs`, `web/public/fonts/` (`hudum.otf` and
+`NOTICE.txt`), and `tests/data/mongfontbuilder/`, and refuses a font that shows a written unit
+the rule data (`MNG.json`) does not have. Review the diff of `fonts/hudum.glyphs.txt` and of the
+suites, then update the expected-failure list in `tests/font_suites.rs` and the pinned
+disagreements in `tests/font_vs_engine.rs` where the run tells you to.
 
 ### Comparing the two shapers
 
