@@ -103,8 +103,8 @@ shaper.normalize_positioned_written_units([
 shaper.parse_written_units("B+Aa")                     # → ['B', 'Aa']
 ```
 
-Debugging: `shape_detailed(text)` (per-letter breakdown), `trace(text)` (rule-by-rule trace),
-`rule_names()`.
+Debugging: `shape_detailed(text)` (per-token breakdown whose `written` units align with `shape()`),
+`trace(text)` (rule-by-rule trace), `rule_names()`.
 
 ### Command line
 

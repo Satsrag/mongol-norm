@@ -52,11 +52,36 @@ fn random_records(rng: &mut XorShift) -> Vec<PositionedWrittenUnit> {
 }
 
 /// Every public entry point, on one random input (`other` is a second random string, for
-/// `same_shape`). No call may panic, whatever it returns.
+/// `same_shape`). No call may panic, whatever it returns; `shape_detailed` and
+/// `shape_detailed_raw` must match `shape` and `shape_raw` on every input (including errors).
 fn exercise(shaper: &Shaper, rng: &mut XorShift, text: &str, other: &str) {
-    let _ = shaper.shape(text);
+    let shape = shaper.shape(text);
+    let shape_raw = shaper.shape_raw(text);
+    let detailed = shaper.shape_detailed(text);
+    let detailed_raw = shaper.shape_detailed_raw(text);
+    match (&shape, &detailed) {
+        (Ok(units), Ok(details)) => {
+            let flat: Vec<WrittenUnit> = details
+                .iter()
+                .flat_map(|detail| detail.written.iter().copied())
+                .collect();
+            assert_eq!(flat, *units, "shape_detailed mismatch on {text:?}");
+        }
+        (Err(err), Err(det_err)) => assert_eq!(det_err, err, "error mismatch on {text:?}"),
+        _ => panic!("shape vs shape_detailed Result mismatch on {text:?}"),
+    }
+    match (&shape_raw, &detailed_raw) {
+        (Ok(units), Ok(details)) => {
+            let flat: Vec<WrittenUnit> = details
+                .iter()
+                .flat_map(|detail| detail.written.iter().copied())
+                .collect();
+            assert_eq!(flat, *units, "shape_detailed_raw mismatch on {text:?}");
+        }
+        (Err(err), Err(det_err)) => assert_eq!(det_err, err, "raw error mismatch on {text:?}"),
+        _ => panic!("shape_raw vs shape_detailed_raw Result mismatch on {text:?}"),
+    }
     let _ = shaper.shape_str(text);
-    let _ = shaper.shape_detailed(text);
     let _ = shaper.trace(text);
     let _ = shaper.same_shape(text, other);
     let _ = shaper.normalize(text);

@@ -222,8 +222,10 @@ class TestContextCrossesTheBreak(_Base):
         self.assertEqual([d['position'] for d in details],
                          ['init', 'fina', 'isol', 'init', 'isol'])
         self.assertEqual(details[2]['alias'], 'zwnj')
+        self.assertEqual(details[2]['written'], ['Zwnj'])
         self.assertEqual(details[1]['written'], ['Ue'])
         self.assertEqual(details[3]['written'], ['G'])  # feminine from across the break
+        self.assertEqual(details[4]['written'], ['Nirugu'])
         self.assertEqual(self.s.shape_str(witness), 'N+Ue+Zwnj+G+Nirugu')
         self.assertEqual(self.s.shape_str('\u1828\u1826\u182C\u180A'), 'N+O+I+G+Nirugu')
 

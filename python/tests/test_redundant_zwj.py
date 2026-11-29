@@ -164,7 +164,11 @@ class TestWrittenUnitApis(_Base):
     def test_shape_raw_and_diagnostics_keep_every_zwj(self):
         self.assertEqual(self.s._shape_raw(L + I + ZWJ + E + FVS1), ['L', 'I', 'Zwj', 'Aa'])
         self.assertEqual(self.s._shape_raw(ZWJ + D), ['Zwj', 'Dd'])
-        self.assertEqual(len(self.s.shape_detailed(ZWJ + D)), 2)
+        detailed = self.s.shape_detailed(ZWJ + D)
+        self.assertEqual(len(detailed), 2)
+        self.assertEqual([d['written'] for d in detailed], [[], ['O', 'A']])
+        raw_detailed = self.s._shape_detailed_raw(ZWJ + D)
+        self.assertEqual([d['written'] for d in raw_detailed], [['Zwj'], ['Dd']])
         trace = self.s.trace(ZWJ + D)
         self.assertEqual(len(trace['positions']), 2)
         self.assertEqual(trace['shape'], self.s.shape(ZWJ + D))

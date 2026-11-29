@@ -28,6 +28,8 @@
 //! * [`Shaper::shape`] — text → written-unit sequence (redundant controls removed, repeated MVS merged,
 //!   and every `Nirugu` preserved), with
 //!   the nine duplicate encodings unified (see [`Shaper::shape_raw`])
+//! * [`Shaper::shape_detailed`] — per-token breakdown whose `written` units align exactly with
+//!   [`Shaper::shape`], while `position` / `fvs` / `condition` preserve the UTN #57 rule state
 //! * [`Shaper::canonical_units`] / [`Shaper::canonical_positioned_units`] — fold raw or
 //!   explicit-position written units into their canonical shape (single-pass duplicate expansion
 //!   followed by control canonicalization)

@@ -105,16 +105,16 @@ class TestNormalizeTableExport(unittest.TestCase):
         )
 
     def test_pinned_entries_render_their_unit_in_the_engine(self):
-        """Every table entry is a (letter, FVS) that shapes to exactly its
-        written unit at its position — the property the battery selects for,
-        re-checked against the compiled engine with a neutral neighbour."""
+        """Every table entry is a (letter, FVS) that shapes to exactly its raw
+        UTN #57 written unit at its position — the property the battery selects
+        for, re-checked against the compiled engine with a neutral neighbour."""
         probe = "ᠨ"  # n: a plain consonant on either side
         for (position, written), (cp, fvs_cp) in _rebuild_unit_enc(self.spec).items():
             with self.subTest(position=position, written=written):
                 letter = chr(cp) + (chr(fvs_cp) if fvs_cp is not None else "")
                 left = probe if position in ("medi", "fina") else ""
                 right = probe if position in ("init", "medi") else ""
-                details = self.s.shape_detailed(left + letter + right)
+                details = self.s._shape_detailed_raw(left + letter + right)
                 detail = details[1 if left else 0]
                 self.assertEqual(detail["position"], position)
                 self.assertEqual(tuple(detail["written"]), written)

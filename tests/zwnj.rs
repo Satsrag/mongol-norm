@@ -218,6 +218,8 @@ fn gender_crosses_the_break_but_joining_does_not() {
     // font's `u182C.G.init`; the `ue` is final (`Ue`), no longer the medial `O I`.
     assert_eq!(unit_names(&details[3].written), ["G"]);
     assert_eq!(unit_names(&details[1].written), ["Ue"]);
+    assert_eq!(unit_names(&details[2].written), ["Zwnj"]);
+    assert_eq!(unit_names(&details[4].written), ["Nirugu"]);
     assert_eq!(shape(witness), "N+Ue+Zwnj+G+Nirugu");
     assert_eq!(shape("\u{1828}\u{1826}\u{182C}\u{180A}"), "N+O+I+G+Nirugu");
     assert_eq!(shape("\u{1828}\u{1826}"), "N+Ue");

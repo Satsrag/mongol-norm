@@ -4,17 +4,24 @@
 //! all encoders.
 
 use crate::generated::enums::WrittenUnit;
-use crate::redundant_zwj::drop_redundant_zwj;
-use crate::redundant_zwnj::drop_redundant_zwnj;
+use crate::redundant_zwj::drop_redundant_zwj_items;
+use crate::redundant_zwnj::drop_redundant_zwnj_items;
+use crate::shaper::UnitItem;
 use WrittenUnit::{Mvs, Zwj, Zwnj};
 
 pub(crate) fn canonical_controls(input: &[WrittenUnit]) -> Vec<WrittenUnit> {
+    canonical_controls_items(input)
+}
+
+pub(crate) fn canonical_controls_items<T: UnitItem>(input: &[T]) -> Vec<T> {
     let mut units = input.to_vec();
     loop {
         let before = units.len();
-        units.dedup_by(|a, b| a == b && matches!(a, Zwj | Zwnj | Mvs));
-        units = drop_redundant_zwj(&units);
-        units = drop_redundant_zwnj(&units);
+        // `Vec::dedup_by` passes `(later, earlier)` and removes the first argument when the
+        // predicate returns `true`, so the earliest control token in a run is always retained.
+        units.dedup_by(|a, b| a.unit() == b.unit() && matches!(a.unit(), Zwj | Zwnj | Mvs));
+        units = drop_redundant_zwj_items(&units);
+        units = drop_redundant_zwnj_items(&units);
         // Every operation only removes units. Equal lengths therefore mean equal sequences;
         // each changing round strictly decreases the finite number of control units.
         if units.len() == before {
@@ -38,6 +45,37 @@ mod tests {
             [Nirugu, Nirugu]
         );
         assert_eq!(canonical_controls(&[]), []);
+    }
+
+    #[test]
+    fn sourced_merges_always_retain_first_token_index() {
+        use crate::shaper::SourcedUnit;
+        let sourced = |units: &[WrittenUnit]| -> Vec<SourcedUnit> {
+            units
+                .iter()
+                .enumerate()
+                .map(|(token_idx, &unit)| SourcedUnit { unit, token_idx })
+                .collect()
+        };
+        let kept = |units: &[WrittenUnit]| -> Vec<(WrittenUnit, usize)> {
+            canonical_controls_items(&sourced(units))
+                .into_iter()
+                .map(|item| (item.unit, item.token_idx))
+                .collect()
+        };
+
+        assert_eq!(kept(&[Mvs, Mvs, Mvs]), vec![(Mvs, 0)]);
+        assert_eq!(kept(&[Zwj, Zwj]), vec![(Zwj, 0)]);
+        assert_eq!(kept(&[Zwnj, Zwnj]), vec![(Zwnj, 0)]);
+        assert_eq!(kept(&[Nirugu, Nirugu]), vec![(Nirugu, 0), (Nirugu, 1)]);
+        // Dropping intervening controls brings identical controls together; earliest survives.
+        assert_eq!(kept(&[Mvs, Zwnj, Mvs]), vec![(Mvs, 0)]);
+        assert_eq!(kept(&[Zwnj, Zwj, Zwnj]), vec![(Zwnj, 0)]);
+        assert_eq!(kept(&[Zwj, Zwnj, Zwj]), vec![(Zwnj, 1)]);
+        assert_eq!(
+            kept(&[A, N, Zwnj, Zwj, Zwnj, A, A]),
+            vec![(A, 0), (N, 1), (Zwnj, 2), (A, 5), (A, 6)]
+        );
     }
 
     #[test]

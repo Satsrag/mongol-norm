@@ -39,9 +39,18 @@ class TestMNGPhaseTraceGolden(unittest.TestCase):
             text = "".join(chr(cp) for cp in vector["input_cps"])
             expected = vector["expected"]
             details = self.shaper.shape_detailed(text)
+            raw_details = self.shaper._shape_detailed_raw(text)
             with self.subTest(vector=vector["id"]):
                 self.assertEqual(
-                    [detail["written"] for detail in details],
+                    [unit for detail in details for unit in detail["written"]],
+                    expected["shape"],
+                )
+                self.assertEqual(
+                    [
+                        [] if detail["alias"] in ("mvs", "nirugu", "zwj", "zwnj")
+                        else detail["written"]
+                        for detail in raw_details
+                    ],
                     expected["written_by_token"],
                 )
                 self.assertEqual(
