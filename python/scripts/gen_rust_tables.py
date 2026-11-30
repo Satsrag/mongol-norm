@@ -338,9 +338,14 @@ def render_enums(rules):
     out.append("use std::fmt;\nuse std::str::FromStr;\n\nuse crate::Error;\n\n")
     out.append(render_enum(
         "WrittenUnit",
-        "A written unit: an opaque glyph-form identifier produced by shaping (see `docs/data-format.md`). "
-        "The structural tokens `Mvs`, `Nirugu`, `Zwj` and `Zwnj` are members too; "
-        "[`Shaper::shape`](crate::Shaper::shape) reports those that survive control canonicalization.",
+        "A written unit: an opaque glyph-form identifier produced by shaping. "
+        "Of the 42 variants, 39 can appear in [`Shaper::shape`](crate::Shaper::shape) "
+        "(35 letter units plus the 4 structural controls `Mvs`, `Nirugu`, `Zwj`, and `Zwnj`), "
+        "while 3 (`B2`, `Cr`, `Dd`) are expanded away in single-pass duplicate unification and "
+        "appear only in raw shaping (`shape_raw` / `shape_detailed_raw` / `trace`) or internal "
+        "normalization contraction. See "
+        "[docs/written-units.md](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md) "
+        "and `docs/data-format.md`.",
         unit_entries, "written unit", is_structural))
     out.append("\n")
     out.append(render_enum(

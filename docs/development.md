@@ -10,9 +10,11 @@ mongol-norm/
 ├── src/                the engine — zero dependencies, MSRV 1.82, wasm32-clean
 │   ├── token.rs        tokenization, structural positions
 │   ├── rules.rs        the five shaping phases, one function per rule
-│   ├── shaper.rs       variant resolution: shape / same_shape / shape_detailed / trace
+│   ├── duplicates.rs   single-pass duplicate expansion (E1–E9) and normalize tail contraction (C1–C4)
+│   ├── controls.rs     control canonicalization loop (using redundant_zwj.rs and redundant_zwnj.rs)
+│   ├── shaper.rs       variant resolution: shape / same_shape / shape_detailed / canonical_units / trace
 │   ├── normalize.rs    the canonical normalizer
-│   ├── written_units.rs  the written-unit and positioned-written-unit encoders
+│   ├── written_units.rs  the written-unit and positioned-written-unit APIs
 │   ├── font.rs         FontShaper — the font backend (feature `font`: harfrust + fonts/)
 │   ├── cli.rs          the mongol-norm command (src/bin/mongol-norm.rs is a shim)
 │   └── generated/      tables generated from the JSON — never hand-edited
@@ -27,7 +29,8 @@ mongol-norm/
 │   └── golden/         mng-canonical-v1.jsonl, mng-phase-trace-v1.json
 ├── README.md           the GitHub landing page, the crates.io README, and a doctest
 ├── LICENSE  NOTICE     the crate's own licence files
-├── assets/  docs/  .github/workflows/
+├── assets/  docs/      including docs/written-units.md, docs/internals.md, docs/data-format.md
+├── .github/workflows/
 ├── web/                static Hudum playground; browser bindings in a separate Cargo workspace
 │   ├── wasm/           thin wasm-bindgen adapter calling the root crate
 │   └── public/         HTML/CSS/JS, hudum.otf, and generated (ignored) pkg/ bindings
@@ -55,7 +58,7 @@ The browser playground has separate build prerequisites and browser tests; see
 Rust, from the repository root:
 
 ```bash
-cargo test --workspace --locked   # 339 tests: unit + corpus + goldens + properties + CLI + fuzz + the README doctest
+cargo test --workspace --locked   # 372 tests: unit + corpus + goldens + properties + CLI + fuzz + doc consistency + README doctests
 cargo test -p mongol-norm --features font --locked   # + the font backend (Rust 1.85): the upstream Hudum
                                                      #   suites, font-vs-engine, its own contract, fuzz
 cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -73,7 +76,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install 'maturin>=1.15,<2'
 maturin develop --locked --features testing        # builds mongol_norm/_native
 
-python -m unittest discover -s tests -p 'test_*.py'   # 317 tests
+python -m unittest discover -s tests -p 'test_*.py'   # 335 tests
 python -m unittest tests.test_shaper -v               # shape / same_shape / normalize
 python -m unittest tests.test_round_trip              # round-trip + canonicity + prefix-stability
 python -m unittest tests.test_core_hud tests.test_eac_hud   # the upstream TSV suites
@@ -162,9 +165,9 @@ Two more comparisons widen the net:
   from templates around an MVS, a joiner, a ZWNJ or an FVS, the contexts the backends parted on
   until #50–#52 and #55, and those a ZWNJ meets. All of them must shape alike.
 
-Current totals: **339 Rust tests** (unit + property + 177 core-hud and 3512 eac-hud corpus rows,
-1987 canonical and 15 phase-trace golden vectors, fuzz, the ZWNJ cases and the README doctest; the
-`font` feature adds 21) and **317 Python tests**, green on Rust stable / 1.82 (the core crate's
-MSRV; the binding crate needs 1.83, the `font` feature 1.85) and CPython 3.9 and 3.14 (CI tests the
-ends of the supported range; the extension targets the stable ABI, so the versions in between load
-the same build).
+Current totals: **372 Rust tests** (unit + property + 177 core-hud and 3512 eac-hud corpus rows,
+1986 canonical and 15 phase-trace golden vectors, fuzz, the ZWNJ cases, `written_units_doc`, and
+the README doctests; the `font` feature adds 23) and **335 Python tests**, green on Rust stable /
+1.82 (the core crate's MSRV; the binding crate needs 1.83, the `font` feature 1.85) and CPython
+3.9 and 3.14 (CI tests the ends of the supported range; the extension targets the stable ABI, so
+the versions in between load the same build).

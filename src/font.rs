@@ -173,9 +173,12 @@ pub struct ShapedGlyph {
 /// # Output contract
 ///
 /// [`FontShaper::shape`] is the same kind of sequence as [`Shaper::shape`](crate::Shaper::shape):
-/// redundant ZWJ/ZWNJ controls removed, identical control runs merged, every Nirugu preserved,
-/// and duplicate encodings unified. These post-passes are shared with the rule engine, so the two
-/// backends can be compared unit for unit. How the glyphs are read:
+/// single-pass duplicate expansion (`expand`, E1–E9) followed by control canonicalization
+/// (`canonical_controls`: consecutive identical `Zwj`/`Zwnj`/`Mvs` runs merged, redundant
+/// `Zwj`/`Zwnj` dropped, tooth-preventing `Zwnj` and every `Nirugu` preserved). These post-passes
+/// are shared with the rule engine, so the two backends can be compared unit for unit; see
+/// [docs/written-units.md](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)
+/// for the complete output unit catalog. How the glyphs are read:
 /// * an FVS, valid or not, is never a unit. The font draws an invalid one as a visible
 ///   placeholder; the crate follows the rule engine and the GB/T 25914-2023 unit streams and
 ///   reports nothing;
@@ -232,8 +235,9 @@ impl FontShaper {
     }
 
     /// Shape `text` into its written-unit sequence, on the same contract as
-    /// [`Shaper::shape`](crate::Shaper::shape): redundant ZWJ/ZWNJ controls removed, identical
-    /// ZWJ/ZWNJ/MVS runs merged, every Nirugu preserved, and duplicate encodings unified.
+    /// [`Shaper::shape`](crate::Shaper::shape): single-pass duplicate expansion (`expand`, E1–E9)
+    /// followed by control canonicalization (consecutive identical `Zwj`/`Zwnj`/`Mvs` runs merged,
+    /// redundant `Zwj`/`Zwnj` dropped, and every `Nirugu` preserved).
     pub fn shape(&self, text: &str) -> Result<Vec<WrittenUnit>, Error> {
         let glyphs = self.run(text)?;
         let raw: Vec<WrittenUnit> = glyphs
