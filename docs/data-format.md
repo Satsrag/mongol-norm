@@ -47,14 +47,15 @@ use the public API instead of the internal data loaders:
 from mongol_norm import MongolianShaper
 
 shaper = MongolianShaper(locale="MNG")
-shaper.normalize_written_units(["B", "Aa"])
-# -> "ᠪᠠ᠋"
+shaper.normalize_written_units(["B", "A", "Aa"])
+# -> "ᠪᠠ᠋"  [b, a, fvs1]  (legacy ["B", "Aa"] folds to the same output)
 
 shaper.normalize_written_units(["S", "A", "I", "I", "N", "Mvs", "Aa"])
 ```
 
 The input must be an ordered `Sequence[str]` using the same unit vocabulary
-returned by `shape()`. Every written-unit name is PascalCase; structural controls
+returned by `shape()` — see [`written-units.md`](written-units.md) for the complete catalog of all
+42 `WrittenUnit` variants (39 reachable in `shape()` and 3 expanded away). Every written-unit name is PascalCase; structural controls
 are `Mvs`, `Nirugu`, `Zwj`, and `Zwnj`. Canonicalization runs single-pass duplicate expansion
 (`E1–E9`), then merges consecutive identical ZWJ/ZWNJ/MVS runs and removes redundant ZWJ/ZWNJ
 controls (preserving tooth-preventing `Zwnj` before `<bowed>+Aa:fina`).
@@ -69,7 +70,7 @@ are rejected. Positions are inferred from order
 and structural context—the API does not accept explicit position records and
 never infers or inserts a structural control except for C3/C4 standalone tail
 contraction (contracting a standalone `O+Aa` / `I+Aa` chain to `Zwj+B2` /
-`Zwj+G`, encoding as `‍ᠪ᠋` / `‍ᠭ᠌`, for suffix stability). Otherwise, output
+`Zwj+G`, encoding as `‍ᠪ᠋` `[zwj, b, fvs1]` / `‍ᠭ᠌` `[zwj, g, fvs2]`, for suffix stability). Otherwise, output
 contains ZWJ only when the request contains `Zwj`. An empty sequence returns an empty string.
 Malformed outer input or a non-string item raises `TypeError`; unknown units and
 sequences that cannot reshape to the exact requested units raise `ValueError`.
@@ -118,11 +119,13 @@ uniquely segmented compact
 PascalCase units or explicit `+` separators:
 
 ```sh
-mongol-norm normalize-written-units 'B+Aa'
+mongol-norm normalize-written-units 'B+A+Aa'
 mongol-norm normalize-written-units 'BZwj'
-echo 'B+Aa' | mongol-norm normalize-written-units -
+echo 'B+A+Aa' | mongol-norm normalize-written-units -
 mongol-norm normalize-written-units --batch -i units.txt -o canonical.txt
 ```
+
+(Legacy pre-expansion input such as `B+Aa` is also accepted and folds to the same canonical output `ᠪᠠ᠋` `[b, a, fvs1]`.)
 
 Batch input contains one compact or `+`-joined sequence per line. Compact input
 fails closed if it has more than one valid segmentation; use `+` to resolve the
@@ -216,7 +219,7 @@ Bundle the file with your package. Parse with any JSON library.
 |---|---|---|
 | `position` | string | One of `isol`, `init`, `medi`, `fina`. |
 | `fvs` | int | `0` = no FVS; `1..4` = FVS1..FVS4 (Unicode U+180B, U+180C, U+180D, U+180F). |
-| `written` | array of string | The sequence of **written units** this variant renders to. Written units are opaque identifiers for glyph atoms (e.g. `"A"`, `"Aa"`, `"Bg"`, `"Ix"`). Your shaper does not need to interpret them — they're compared/concatenated as strings. |
+| `written` | array of string | The sequence of **written units** this variant renders to. Written units are opaque identifiers for glyph atoms (e.g. `"A"`, `"Aa"`, `"G"`, `"Ix"`; full inventory in [`written-units.md`](written-units.md)). Your shaper does not need to interpret them — they're compared/concatenated as strings. |
 | `positioned_written` | array of record\|missing | For MNG normalization, the same resolved units with their authoritative HUD positions preserved. References retain the referenced position, so FA `isol` has `[{"unit":"F","position":"init"}]`, not a fabricated `F:isol`. |
 | `default` | bool | `true` if this is the variant used when no FVS/condition applies. Exactly one default per `(cp, position)`. |
 | `conditions` | array of string | Named shaping conditions that select this variant. See [Conditions](#conditions) below. |
@@ -282,7 +285,7 @@ post_bowed            — vowel after a bowed consonant (G, B, K, P, F)
 This document is **data only**. For the algorithm, see:
 
 - **Spec:** [UTN #57 v4, section 3 ("Shaping")](https://www.unicode.org/notes/tn57/tn57-4.html) — the 5-step Mongolian-specific shaping phase.
-- **Reference implementation:** [`src/`](../src/) — dependency-free Rust: `token.rs` (tokenization, structural positions), `rules.rs` (the five phases, one function per rule), `shaper.rs` (variant resolution; `shape` / `same_shape` / `shape_detailed` / `trace`), `normalize.rs` (the normalize algorithm), `written_units.rs` (the written-unit input APIs). The Python package calls exactly this code through the binding crate in `python/`.
+- **Reference implementation:** [`src/`](../src/) — dependency-free Rust: `token.rs` (tokenization, structural positions), `rules.rs` (the five phases, one function per rule), `duplicates.rs` (single-pass duplicate expansion `E1–E9` and normalization tail contraction `C1–C4`), `controls.rs` / `redundant_zwj.rs` / `redundant_zwnj.rs` (control canonicalization), `shaper.rs` (variant resolution; `shape` / `same_shape` / `shape_detailed` / `canonical_units` / `trace`), `normalize.rs` (the normalize algorithm), `written_units.rs` (the written-unit and positioned-written-unit APIs). The Python package calls exactly this code through the binding crate in `python/`.
 
 The 5 steps summarized:
 
@@ -365,7 +368,7 @@ tbl = load_normalize_table("MNG")   # -> dict
 
 Build a `(pos, tuple(unit.split("+"))) → (cp, fvs)` index, then per word:
 
-1. `shape()` the whole word to obtain its target written units (needs the shape rules). Structural characters — MVS, nirugu, ZWJ, ZWNJ — appear in the shape as PascalCase `Mvs`/`Nirugu`/`Zwj`/`Zwnj` tokens. Context rules may look through ZWNJ while resolving this target. The shape-to-Unicode encoder works from these resolved units, not from independently reshaped pieces of the original text. Structural tokens divide letter chains; a letter directly next to a joiner (`Nirugu`/`Zwj`) looks its unit up at the shifted position (e.g. a lone unit between two nirugus is `medi`, not `isol`). `Zwnj` never pads joining positions.
+1. `shape()` the whole word to obtain its target written units (needs the shape rules; see [`written-units.md`](written-units.md) for the exact reachable output vocabulary). Structural characters — MVS, nirugu, ZWJ, ZWNJ — appear in the shape as PascalCase `Mvs`/`Nirugu`/`Zwj`/`Zwnj` tokens. Context rules may look through ZWNJ while resolving this target. The shape-to-Unicode encoder works from these resolved units, not from independently reshaped pieces of the original text. Structural tokens divide letter chains; a letter directly next to a joiner (`Nirugu`/`Zwj`) looks its unit up at the shifted position (e.g. a lone unit between two nirugus is `medi`, not `isol`). `Zwnj` never pads joining positions.
 1a. **Single-pass expansion (`expand`, E1–E9) and control canonicalization.** For a port starting from raw resolved written units, first expand all nine visual duplicate classes in one left-to-right pass over each chain (chain positions padded by adjacent `Nirugu`/`Zwj`):
 
    | Rule | unit / pattern | position | replace with |

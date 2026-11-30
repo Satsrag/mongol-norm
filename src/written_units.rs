@@ -1,5 +1,8 @@
-//! Written-unit input APIs — a port of `normalize_written_units`,
-//! `normalize_positioned_written_units` and `_parse_written_units` from `mongol_norm/shaper.py`.
+//! Written-unit input APIs: `normalize_written_units`, `normalize_positioned_written_units`,
+//! `canonical_positioned_units`, `parse_written_units`, and inventory queries.
+//!
+//! For the complete [`WrittenUnit`] catalog (39 reachable in [`Shaper::shape`] and 3 expanded away
+//! by `expand`), see `docs/written-units.md`.
 
 use crate::generated::enums::WrittenUnit;
 use crate::normalize::{is_joiner, NormalizeTable};
@@ -390,7 +393,12 @@ impl Shaper {
 
 impl Shaper {
     /// Every written unit this shaper's normalize table can encode, plus the structural
-    /// controls (`Mvs`, `Nirugu`, `Zwj`), sorted by name.
+    /// controls (`Mvs`, `Nirugu`, `Zwj`, `Zwnj`), sorted by name.
+    ///
+    /// Note that this includes the three units expanded away by [`Shaper::shape`] (`B2`, `Cr`,
+    /// `Dd`), because [`Shaper::normalize_written_units`] accepts legacy/raw written-unit inputs
+    /// and folds them via [`Shaper::canonical_units`]. See
+    /// [docs/written-units.md](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md).
     ///
     /// These are exactly the names [`Shaper::normalize_written_units`] accepts; the Python
     /// bindings use the list to validate their input with Python-formatted messages.

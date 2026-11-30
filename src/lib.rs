@@ -25,9 +25,10 @@
 //! Within the bundled table's domain, `shape(x) == shape(y)` implies
 //! `normalize(x) == normalize(y)`, and `shape(normalize(x)) == shape(x)`.
 //!
-//! * [`Shaper::shape`] — text → written-unit sequence (redundant controls removed, repeated MVS merged,
-//!   and every `Nirugu` preserved), with
-//!   the nine duplicate encodings unified (see [`Shaper::shape_raw`])
+//! * [`Shaper::shape`] — text → written-unit sequence (single-pass duplicate expansion `E1–E9`
+//!   followed by control canonicalization: redundant `Zwj`/`Zwnj` removed, consecutive identical
+//!   `Zwj`/`Zwnj`/`Mvs` merged, and every `Nirugu` preserved; see [`Shaper::shape_raw`] and the
+//!   [written-unit reference](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md))
 //! * [`Shaper::shape_detailed`] — per-token breakdown whose `written` units align exactly with
 //!   [`Shaper::shape`], while `position` / `fvs` / `condition` preserve the UTN #57 rule state
 //! * [`Shaper::canonical_units`] / [`Shaper::canonical_positioned_units`] — fold raw or
@@ -39,8 +40,8 @@
 //!   encode written units directly
 //! * [`Shaper::trace`] — per-rule condition transitions, for debugging and the golden fixtures
 //! * [`FontShaper`] (Cargo feature `font`) — the same `shape` through HarfBuzz rules: harfrust
-//!   running mongfontbuilder's unified font, bundled without its outlines, for every writing
-//!   system of the block
+//!   running mongfontbuilder's Hudum font (`fonts/hudum.otf`, `mongfontbuilder v0.15.4`), bundled
+//!   without its outlines
 //!
 //! The crate has no dependencies by default and builds for `wasm32-unknown-unknown` (the `font`
 //! feature adds harfrust and needs Rust 1.85). Its data tables are generated from the

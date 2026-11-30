@@ -1,7 +1,7 @@
 // Static reference pages: translation never changes glyphs, code points, or source excerpts.
 (() => {
   const glossary = [
-    [["ZWNJ", "Zwnj"], "U+200C, zero width non-joiner. Breaks the joining chain. The proposed pass tests one removal at a time.", "U+200C，零宽非连接符，断开连接链。拟实现的流程每次模拟删除一个。"],
+    [["ZWNJ", "Zwnj"], "U+200C, zero width non-joiner. Breaks the joining chain. Each ZWNJ scan tests one removal at a time.", "U+200C，零宽非连接符，断开连接链。每轮 ZWNJ 扫描每次模拟删除一个。"],
     [["ZWJ", "Zwj"], "U+200D, zero width joiner. Provides a connection. ZWJ drop decides whether it is redundant.", "U+200D，零宽连接符，提供连接。由 ZWJ drop 判断是否冗余。"],
     [["Nirugu"], "U+180A, Mongolian nirugu. Provides a visible joining stroke; preserve its count and order.", "U+180A，蒙古文连接笔画。参与连接，保留数量与顺序。"],
     [["MVS", "Mvs"], "U+180E, Mongolian vowel separator. Preserves a segment boundary.", "U+180E，蒙古文元音分隔符，保留分段边界。"],

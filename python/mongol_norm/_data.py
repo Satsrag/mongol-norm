@@ -44,9 +44,9 @@ def rules_path(locale: str):
 
 def load_normalize_table(locale: str) -> Dict[str, Any]:
     """
-    Load the precomputed normalize table for `locale`. Raises FileNotFoundError
-    if it has not been generated yet (the shaper then falls back to running the
-    context-independence battery in-process).
+    Load the precomputed normalize table JSON for `locale` (for offline tooling
+    and tests; the compiled Rust engine carries its own static table). Raises
+    FileNotFoundError if the file is missing.
     """
     with (_DATA / f"{locale}.normalize.json").open(encoding="utf-8") as f:
         return json.load(f)

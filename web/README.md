@@ -15,9 +15,10 @@ and [duplicate unit unification rules](https://www.satsrag.dev/norm/duplicate-un
 English/中文 switching, localized term explanations, and glyph comparisons.
 These are static reference snapshots with pinned source commits. The ZWNJ detail
 page records the reviewed design and examples; the engine implements the unified
-control policy. The overview summarizes its three-step loop and links to both references. The HTML
-under `public/control-policy-review/`, `public/*-drop-rules/`, and shared `rules.js`/`rules.css` ship with every
-playground deployment. Update both languages when revising these snapshots.
+control policy. The overview summarizes the single-pass expansion + control loop and links to all
+three detail references. The HTML under `public/control-policy-review/`,
+`public/duplicate-unit-rules/`, `public/*-drop-rules/`, and shared `rules.js`/`rules.css` ship with
+every playground deployment. Update both languages when revising these snapshots.
 
 The WebAssembly adapter calls the Rust crate at `../..` directly. It has its
 own Cargo workspace and lockfile so browser build dependencies do not affect
@@ -68,11 +69,13 @@ directory. See [release setup](../docs/releasing.md#the-web-playground).
 
 The UI uses `shape` and `normalize`, which accept a single Mongolian word.
 It does not trim, split, or silently rewrite the input. Spaces and mixed-script
-text produce the engine's actual errors. The engine merges identical ZWJ/ZWNJ/MVS
-runs, removes redundant ZWJ and ZWNJ, and repeats until stable before duplicate
-unification. Nirugu count and order are preserved. It then encodes segments
-separated by the remaining `Zwnj` units; each segment and the rejoined word must
-preserve their target shapes.
+text produce the engine's actual errors. Shaping first expands all nine visual
+duplicate classes in a single pass (`E1–E9`), then merges identical
+ZWJ/ZWNJ/MVS runs and removes redundant ZWJ and ZWNJ until stable (preserving
+Nirugu count and order, and keeping tooth-preventing ZWNJ in `<bowed>+ZWNJ+Aa`).
+Normalization then contracts the four chain-tail pairs (`C1–C4`) and encodes
+segments separated by the remaining `Zwnj` units; each segment and the rejoined
+word must preserve their target shapes.
 The match indicator compares the engine's shape sequences, not rendered pixels.
 Norm is a canonical encoding by shape, not an orthographic spelling correction.
 

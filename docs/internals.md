@@ -1,6 +1,7 @@
 # How mongol-norm works
 
-Background for contributors and porters. Users only need the [README](../README.md).
+Background for contributors and porters. Users only need the [README](../README.md) and the
+[written-unit reference](written-units.md).
 
 > **Beta.** `shape` is considered stable. The `normalize` output (the `mng-canonical/6` policy
 > described below) encodes by glyph shape, not the standard phonetic (nominal-character) spelling —
@@ -81,18 +82,18 @@ UTN #57 v4 treats ZWJ (U+200D) purely as a cursive joining control: it forces it
 their joined (`init` / `medi` / `fina`) forms. (v1/v2 also used a mid-word ZWJ as a *word root
 delimiter* that changed the following vowel; v3 withdrew that, and so did the reference font.)
 Where the neighbours already join, or where the joined form is the same ink as the unjoined one,
-the ZWJ is invisible — yet kept as a `Zwj` token it broke "same shape ⟹ same `normalize`" (ᠯᠢᠡ᠋
-is `L I Aa`, ᠯᠢ + ZWJ + ᠡ᠋ was `L I Zwj Aa`, and ᠪ‍ᠠ᠋ was `B Zwj Aa` instead of `B A Aa`). Issue #33
-has the full study.
+the ZWJ is invisible — yet kept as a `Zwj` token it broke "same shape ⟹ same `normalize`" (`ᠯᠢᠡ᠋`
+`[l, i, e, fvs1]` is `L I Aa`, `ᠯᠢ‍ᠡ᠋` `[l, i, zwj, e, fvs1]` was `L I Zwj Aa`, and `ᠪ‍ᠠ᠋`
+`[b, zwj, a, fvs1]` was `B Zwj Aa` instead of `B A Aa`). Issue #33 has the full study.
 
 `shape` therefore drops every ZWJ that changes no glyph. The filter (`src/redundant_zwj.rs`) runs
 on the written-unit sequence after the rules resolved every letter and `expand` (E1–E9) ran —
-for example, E8 expands `ᠪ‍ᠠ᠋` (`B Zwj Aa`) to `B Zwj A Aa` and the filter then drops the interior
-`Zwj` to give `B A Aa`, while `‍ᠭ` (`Zwj G`) expands to `Zwj I Aa` and drops its now-redundant
-leading `Zwj` to give `I Aa` — and it is
+for example, E8 expands `ᠪ‍ᠠ᠋` `[b, zwj, a, fvs1]` (`B Zwj Aa`) to `B Zwj A Aa` and the filter then
+drops the interior `Zwj` to give `B A Aa`, while `‍ᠭ` `[zwj, g]` (`Zwj G`) expands to `Zwj I Aa`
+and drops its now-redundant leading `Zwj` to give `I Aa` — and it is
 the same function for `shape`, `shape_detailed`, `trace.shape`, `canonical_units`,
 `FontShaper::shape`, and `normalize_written_units`, so `[L, I, Zwj, Aa]` and the
-text `ᠯᠢ‍ᠡ᠋` are one contract. `shape_raw`, `shape_detailed_raw` and the trace tokens keep every
+text `ᠯᠢ‍ᠡ᠋` `[l, i, zwj, e, fvs1]` are one contract. `shape_raw`, `shape_detailed_raw` and the trace tokens keep every
 ZWJ of the input; `shape_detailed` keeps every token record (with its UTN #57 `position` / `fvs` /
 `condition`) and sets `written` to `["Zwj"]` for surviving joiners and `[]` for dropped or
 merged ones. Everything below is about written units: a *letter unit* is any written unit
@@ -104,11 +105,11 @@ one such unit.
 | `Zwj Zwj` | one copy (then judged like a single one) |
 | next to a `Nirugu`, either side | dropped — the nirugu already joins |
 | between two letter units (segment interior) | dropped |
-| segment-initial (word start or directly after an `Mvs`) before `U` + more letters (`U:medi` → `U:init`) | dropped for `B C Ch D F G Gx I K K2 O P R Rh S Sh T W Y Z Zr` |
+| segment-initial (word start or directly after an `Mvs` or `Zwnj`) before `U` + more letters (`U:medi` → `U:init`) | dropped for `B C Ch D F G Gx I K K2 O P R Rh S Sh T W Y Z Zr` |
 | segment-initial before a lone `U` (`U:fina` → `U:isol`) | dropped for `Aa I U Zr` |
-| segment-final (word end or directly before an `Mvs`) after letters + `U` (`U:medi` → `U:fina`) | dropped for `O Zr` |
+| segment-final (word end or directly before an `Mvs` or `Zwnj`) after letters + `U` (`U:medi` → `U:fina`) | dropped for `O Zr` |
 | segment-final after a lone `U` (`U:init` → `U:isol`) | dropped for `B C Ch D F G Gx H Hx K K2 L M N P R Rh S Sh T W Y Z Zr` |
-| no letter unit on either side (`Zwj Mvs…`, `…Mvs Zwj`, `Mvs Zwj Mvs`) | dropped — it has nothing to join |
+| no letter unit on either side (`Zwj Mvs…`, `…Mvs Zwj`, `Mvs Zwj Mvs`, and the `Zwnj` equivalents) | dropped — it has nothing to join |
 | a lone `Zwj` | kept (it is the whole shape) |
 
 The four edge lists are the maintainer's reviewed equivalence classes for Hudum, selected on #33
@@ -120,18 +121,20 @@ near-equivalents (`S`, `Sh`, `C`, `Ch`, `Z` word-initially; the whole word-final
 a consonant's isolated form *is* its initial unit). `A`, `N`, `L`, `M`, `H` and `Hx` differ
 visibly between `init` and `medi` (crown, tooth count) and keep their word-initial ZWJ; every
 ordinary unit grows a tail at the end of a word and keeps its word-final ZWJ after another
-letter. "Lone" means the unit is the only letter of its segment — nothing, or an `Mvs`, on the far
-side; segments are split at MVS exactly as the position assignment splits them.
+letter. "Lone" means the unit is the only letter of its segment — nothing, an `Mvs`, or a `Zwnj`
+on the far side; segments are split at MVS and ZWNJ exactly as the position assignment splits them.
 
 An MVS is a segment edge on both sides, and both sides behave like the word edge. The font gives
-the letter before an MVS its `fina` (or `isol`) form, so `ᠠᠣ‍᠎ᠠ` vs `ᠠᠣ᠋᠎ᠠ` is the very
-`O:medi`/`O:fina` pair of the word-final row and the same lists decide it (`ᠪ‍᠎ᠠ` = `ᠪ᠎ᠠ`,
-`ᠠᠯ‍᠎ᠠ` keeps its `Zwj`). The letter after an MVS takes its `init` (or `isol`) form, and on the
-reference font every after-MVS pair has exactly the letter glyphs of its word-initial twin. The
-only extra difference is the MVS itself: followed by a joiner it is drawn as the font's dashed
-"MVS" placeholder box (an MVS no rule handles), otherwise as a plain gap. The box is not text
-ink, so the word-initial lists decide: `ᠠ᠎‍ᠶᠢᠨ` = `ᠠ᠎ᠶ᠌ᠢᠨ` (`Y:medi` ≡ `Y:init`), while
-`ᠲᠠᠯ᠎‍ᠠ` keeps its `Zwj` (`A:fina` is not the suffix `a`). A ZWJ whose only neighbours are MVS
+the letter before an MVS its `fina` (or `isol`) form, so `ᠠᠣ‍᠎ᠠ` `[a, o, zwj, mvs, a]` vs
+`ᠠᠣ᠋᠎ᠠ` `[a, o, fvs1, mvs, a]` is the very `O:medi`/`O:fina` pair of the word-final row and the
+same lists decide it (`ᠪ‍᠎ᠠ` `[b, zwj, mvs, a]` = `ᠪ᠎ᠠ` `[b, mvs, a]`, `ᠠᠯ‍᠎ᠠ`
+`[a, l, zwj, mvs, a]` keeps its `Zwj`). The letter after an MVS takes its `init` (or `isol`) form,
+and on the reference font every after-MVS pair has exactly the letter glyphs of its word-initial
+twin. The only extra difference is the MVS itself: followed by a joiner it is drawn as the font's
+dashed "MVS" placeholder box (an MVS no rule handles), otherwise as a plain gap. The box is not text
+ink, so the word-initial lists decide: `ᠠ᠎‍ᠶᠢᠨ` `[a, mvs, zwj, y, i, n]` = `ᠠ᠎ᠶ᠌ᠢᠨ`
+`[a, mvs, y, fvs2, i, n]` (`Y:medi` ≡ `Y:init`), while `ᠲᠠᠯ᠎‍ᠠ` `[t, a, l, mvs, zwj, a]` keeps its
+`Zwj` (`A:fina` is not the suffix `a`). A ZWJ whose only neighbours are MVS, ZWNJ,
 or the word boundary joins nothing at all: on the reference font every such pair renders the
 same glyphs at the same positions, MVS included, so it is dropped like the other structural
 cases.
@@ -154,8 +157,8 @@ rendering: following the reference font (mongfontbuilder `hudum.otf`,
 substitutes the ZWNJ to an ignored glyph before any rule runs, and every rule lookup skips
 ignored glyphs. The engine mirrors that: the context walks of vowel harmony, the gender markers,
 chachlag, dotless g and the particle lookup look through a ZWNJ the way they look through a
-nirugu (`Token::is_transparent`), while an MVS keeps blocking them. ᠨᠦ‌ᠬ᠊ (`n ue` + ZWNJ +
-`h nirugu`) is `N Ue Zwnj G Nirugu`: the `ue` is final and the `h` initial, yet the `h` is the
+nirugu (`Token::is_transparent`), while an MVS keeps blocking them. `ᠨᠦ‌ᠬ᠊` `[n, ue, zwnj, h, nirugu]`
+is `N Ue Zwnj G Nirugu`: the `ue` is final and the `h` initial, yet the `h` is the
 feminine `G` the vowel across the break asks for — the font's `u182C.G.init`.
 
 Where the font keys a lookup on joining positions, the ZWNJ changes the answer through the
@@ -197,7 +200,7 @@ it under the Z-Keep ligature guard whenever removing it would join `<bowed> [Zwj
 chain-final `[Zwj*] Aa` (which would grow an extra tooth via the forced bowed ligature: `B Zwnj Aa`
 and `B Zwnj Zwj Aa` both keep `Zwnj` as `B Zwnj Aa`, and `A B Zwj Zwnj Aa` stays `A B Zwj Zwnj Aa`);
 a remaining break still splits letter chains for normalization contraction (`L I Zwnj Aa` stays
-`L I Zwnj Aa`, while `l i e᠋` is `L I Aa` and encodes to `ᠯᠭ᠌`).
+`L I Zwnj Aa`, while `ᠯᠢᠡ᠋` `[l, i, e, fvs1]` is `L I Aa` and encodes to `ᠯᠭ᠌` `[l, g, fvs2]`).
 `shape_raw`, `shape_detailed_raw` and the trace tokens keep every ZWNJ; `shape_detailed` keeps
 every token record and sets `written` to `["Zwnj"]` for surviving breaks and `[]` for dropped or
 merged ones.
@@ -210,21 +213,23 @@ the same ink as a sequence of other units, so two spellings of one word shaped d
 
 All nine are unified in `shape` strictly by **expansion** (1 → 2, never merging) in a single pass
 `expand` (E1–E9) before `canonical_controls` (all duplicate rules live together in
-`src/duplicates.rs`, with separate call sites in `src/shaper.rs` and `src/normalize.rs`):
+`src/duplicates.rs`, with separate call sites in `src/shaper.rs` and `src/normalize.rs`). See
+[`written-units.md`](written-units.md) for the complete catalog of which `WrittenUnit` variants can
+and cannot appear in `shape()`.
 
 ### `expand` (E1–E9, single pass before `canonical_controls`)
 
 | Rule | Duplicate | Expands to | Condition | Witness pair |
 |---|---|---|---|---|
-| E1 | `Dd:medi` | `O:medi A:medi` | Always (`Dd` only occurs at `medi` / `fina`) | ᠣᠳᠪᠣ / ᠠ᠋ᠣᠣᠠᠪᠣ᠋ |
-| E2 | `Dd:fina` | `O:medi A:fina` | Always | ᠠᠷᠠᠳ / ᠠᠷᠠᠤᠠ |
-| E3 | `H:medi`  | `A:medi A:medi` | `medi` only; keep `H:init` and `H:fina` | ᠪᠠᠭᠰᠢ / ᠪᠠᠠᠠᠰᠢ |
-| E4 | `Hx:medi` | `N:medi N:medi` | `medi` only; keep `Hx:init` and `Hx:fina` | ᠠᠷᠭᠠᠯ / ᠠ᠋ᠠᠷᠨ᠋ᠨ᠋ᠠᠯ |
-| E5 | `Cr`      | `O O`           | All positions (`isol` / `init` / `medi` / `fina`) | ᡂ᠊ / ᠤ᠋ᠤ᠊ |
-| E6 | `G:fina`  | `I Aa`          | Unconditional for all `fina` (including lone `Zwj+G` → `I Aa`) | ᠯᠭ᠌ / ᠯᠢᠡ᠋, ‍ᠭ / ᠢ᠋ᠠ᠋ |
-| E7 | `B2`      | `O Aa`          | All positions (including lone `Zwj+B2` → `O Aa`) | ᠊ᠪ᠋ / ᠊ᠤᠠ᠋, ‍ᠪ᠋ / ᠤ᠋ᠠ᠋ |
-| E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final `Aa` (`pad_right == 0`), preceded by `<bowed>` directly in the same chain or across `Zwj+` only (never crossing `Nirugu`/`Mvs`/`Zwnj`) | ᠪᠠ / ᠪᠠᠠ᠋ / ᠪ‍ᠠ᠋ |
-| E9 | `A:isol`  | `A Aa`          | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | ᠡ / ᠡᠠ᠋ |
+| E1 | `Dd:medi` | `O:medi A:medi` | Always (`Dd` only occurs at `medi` / `fina`) | `ᠣᠳᠪᠣ` / `ᠠ᠋ᠣᠣᠠᠪᠣ᠋` `[a, fvs1, o, o, a, b, o, fvs1]` |
+| E2 | `Dd:fina` | `O:medi A:fina` | Always | `ᠠᠷᠠᠳ` / `ᠠᠷᠠᠤᠠ` |
+| E3 | `H:medi`  | `A:medi A:medi` | `medi` only; keep `H:init` and `H:fina` | `ᠪᠠᠭᠰᠢ` / `ᠪᠠᠠᠠᠰᠢ` |
+| E4 | `Hx:medi` | `N:medi N:medi` | `medi` only; keep `Hx:init` and `Hx:fina` | `ᠠᠷᠭᠠᠯ` / `ᠠ᠋ᠠᠷᠨ᠋ᠨ᠋ᠠᠯ` `[a, fvs1, a, r, n, fvs1, n, fvs1, a, l]` |
+| E5 | `Cr`      | `O O`           | All positions (`isol` / `init` / `medi` / `fina`) | `ᡂ᠊` `[cr, nirugu]` / `ᠤ᠋ᠤ᠊` `[u, fvs1, u, nirugu]` |
+| E6 | `G:fina`  | `I Aa`          | Unconditional for all `fina` (including lone `Zwj+G` → `I Aa`) | `ᠯᠭ᠌` `[l, g, fvs2]` / `ᠯᠢᠡ᠋` `[l, i, e, fvs1]`, `‍ᠭ` `[zwj, g]` / `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]` |
+| E7 | `B2`      | `O Aa`          | All positions (including lone `Zwj+B2` → `O Aa`) | `᠊ᠪ᠋` `[nirugu, b, fvs1]` / `᠊ᠤᠠ᠋` `[nirugu, u, a, fvs1]`, `‍ᠪ᠋` `[zwj, b, fvs1]` / `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]` |
+| E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final `Aa` (`pad_right == 0`), preceded by `<bowed>` directly in the same chain or across `Zwj+` only (never crossing `Nirugu`/`Mvs`/`Zwnj`) | `ᠪᠠ` / `ᠪᠠᠠ᠋` `[b, a, a, fvs1]` / `ᠪ‍ᠠ᠋` `[b, zwj, a, fvs1]` |
+| E9 | `A:isol`  | `A Aa`          | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | `ᠡ` / `ᠡᠠ᠋` `[e, a, fvs1]` |
 
 ### `contract` (C1–C4, called only by normalization)
 
@@ -243,13 +248,14 @@ between structural units, with a nirugu or ZWJ neighbour padding the chain the w
 rendering. Because `expand` runs *before* `canonical_controls`, `G:fina` and `B2` need no special
 exemption for lone `Zwj+G` or `Zwj+B2`: `Zwj+G` expands to `Zwj+I+Aa`, and the subsequent ZWJ pass
 drops the now-redundant leading `Zwj` (`I` is in `INITIAL_BEFORE_LETTER`) to yield `I Aa` — matching
-`hudum.otf`'s ink for `‍ᠭ`, `‍ᠢᠠ᠋`, and `ᠢ᠋ᠠ᠋`. Likewise `Zwj+B2` expands to `Zwj+O+Aa` and drops `Zwj`
-(`O` is in `INITIAL_BEFORE_LETTER`) to yield `O Aa` — matching `‍ᠪ᠋`, `‍ᠤᠠ᠋`, and `ᠤ᠋ᠠ᠋`. In
+`hudum.otf`'s ink for `‍ᠭ` `[zwj, g]`, `‍ᠢᠠ᠋` `[zwj, i, a, fvs1]`, and `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]`.
+Likewise `Zwj+B2` expands to `Zwj+O+Aa` and drops `Zwj` (`O` is in `INITIAL_BEFORE_LETTER`) to yield
+`O Aa` — matching `‍ᠪ᠋` `[zwj, b, fvs1]`, `‍ᠤᠠ᠋` `[zwj, u, a, fvs1]`, and `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]`. In
 normalization, C3 and C4 contract every chain-final `O Aa` / `I Aa` (`pad_right == 0`) to `B2:fina`
 / `G:fina` — prepending `Zwj` (`[Zwj, B2]` / `[Zwj, G]`) when the 2-unit chain has no left joiner
 (`chain.len() == 2 && pad_left == 0`) — so standalone and joined tails alike normalize uniformly to
-the standard `‍ᠪ᠋` (`U+200D U+182A U+180B`) / `‍ᠭ᠌` (`U+200D U+182D U+180C`) suffix spellings instead
-of switching to the uncommon `ᠤ᠋ᠠ᠋` / `ᠢ᠋ᠠ᠋` forms. Forms outside a verified rule are left alone —
+the standard `‍ᠪ᠋` `[zwj, b, fvs1]` / `‍ᠭ᠌` `[zwj, g, fvs2]` suffix spellings instead
+of switching to the uncommon `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]` / `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]` forms. Forms outside a verified rule are left alone —
 initial and final `H`/`Hx`, `G:isol`, `G:init`, `G:medi`, and `A` with an adjacent joiner stay
 unchanged.
 
@@ -280,7 +286,7 @@ All four invariants are verified exhaustively in `src/duplicates.rs` over the
 through length four (**204,205 inputs**), plus length five over the 11-unit tail-interaction
 alphabet (**161,051 inputs**). Corpus written-unit re-encoding also reshapes to itself.
 
-Expansion never manufactures a bowed context: ᠲᠡᠳ᠌ᠡ᠋ (`T A Dd Aa`) expands to `T A O A Aa`
+Expansion never manufactures a bowed context: `ᠲᠡᠳ᠌ᠡ᠋` `[t, e, d, fvs2, e, fvs1]` (`T A Dd Aa`) expands to `T A O A Aa`
 (since `O` is not bowed, neither E8 nor C2 fires), and `B H Aa` expands to `B A A Aa`. Both
 interactions are regression-tested.
 
@@ -289,9 +295,10 @@ Everything user-facing in shaping (`shape`, `shape_str`, `same_shape`, `shape_de
 expanded sequence; the shaping call sites (`shaper.rs`, `controls.rs`, `font.rs`) never invoke
 `contract`, which is called exclusively by `normalize.rs`. `normalize_written_units` still accepts
 both expanded and raw/pre-v0.5.0 contracted sequences as input, applies `canonical_units` then
-`contract`, and produces the exact same canonical Unicode text. ᠠᠷᠠᠳ and ᠠᠷᠠᠤᠠ are one visible
-word, and now one shape and one canonical text; ᠪᠠ, ᠪᠠᠠ᠋, and ᠪ‍ᠠ᠋ all shape to `B A Aa` and
-normalize to `ᠪᠠ᠋`, while ᠪ‌ᠠ᠌ keeps its tooth-preventing break as `B Zwnj Aa`.
+`contract`, and produces the exact same canonical Unicode text. `ᠠᠷᠠᠳ` and `ᠠᠷᠠᠤᠠ` are one visible
+word, and now one shape and one canonical text; `ᠪᠠ`, `ᠪᠠᠠ᠋` `[b, a, a, fvs1]`, and `ᠪ‍ᠠ᠋`
+`[b, zwj, a, fvs1]` all shape to `B A Aa` and normalize to `ᠪᠠ᠋` `[b, a, fvs1]`, while `ᠪ‌ᠠ᠌`
+`[b, zwnj, a, fvs2]` keeps its tooth-preventing break as `B Zwnj Aa`.
 
 UTN #57 and GB/T 25914-2023 keep all nine as distinct written units — their EAC vectors spell
 ᠠᠷᠭᠠᠯ as `A A R Hx A L` — and the engine still produces them. The standard's own sequence stays
@@ -367,22 +374,27 @@ version alongside them and rebuild those keys if a future release changes it.
 
 **`mng-canonical/6` simplifies shaping to pure single-pass expansion (`expand(E1–E9) → canonical_controls`)
 and fixes edge-case shape/ink mismatches and suffix stability:**
-- Lone `Zwj+G` (`‍ᠭ`) now expands unconditionally via E6 and drops its redundant `Zwj` to `I Aa`,
-  and lone `Zwj+B2` (`‍ᠪ᠋`) expands unconditionally via E7 to `O Aa`, matching their identical ink
-  in `hudum.otf` (`‍ᠭ` ≡ `‍ᠢᠠ᠋` ≡ `ᠢ᠋ᠠ᠋`, `‍ᠪ᠋` ≡ `‍ᠤᠠ᠋` ≡ `ᠤ᠋ᠠ᠋`).
+- Lone `Zwj+G` (`‍ᠭ` `[zwj, g]`) now expands unconditionally via E6 and drops its redundant `Zwj` to `I Aa`,
+  and lone `Zwj+B2` (`‍ᠪ᠋` `[zwj, b, fvs1]`) expands unconditionally via E7 to `O Aa`, matching their identical ink
+  in `hudum.otf` (`‍ᠭ` `[zwj, g]` ≡ `‍ᠢᠠ᠋` `[zwj, i, a, fvs1]` ≡ `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]`,
+  `‍ᠪ᠋` `[zwj, b, fvs1]` ≡ `‍ᠤᠠ᠋` `[zwj, u, a, fvs1]` ≡ `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]`).
 - In normalization, C3 (`O Aa → B2:fina`) and C4 (`I Aa → G:fina`) now contract *every* chain-final
   pair (`pad_right == 0`), prepending `Zwj` when the 2-unit chain is standalone (`chain.len() == 2
-  && pad_left == 0`). Thus standalone `[I, Aa]` (`‍ᠭ` / `‍ᠭ᠌` / `‍ᠢᠠ᠋` / `ᠢ᠋ᠠ᠋`) normalizes uniformly
-  to `‍ᠭ᠌` (`U+200D U+182D U+180C`) and standalone `[O, Aa]` (`‍ᠪ᠋` / `‍ᠤᠠ᠋` / `ᠤ᠋ᠠ᠋`) normalizes
-  uniformly to `‍ᠪ᠋` (`U+200D U+182A U+180B`), matching the `...ᠭ᠌` / `...ᠪ᠋` suffixes of longer
-  chains.
+  && pad_left == 0`). Thus standalone `[I, Aa]` (`‍ᠭ` `[zwj, g]` / `‍ᠭ᠌` `[zwj, g, fvs2]` /
+  `‍ᠢᠠ᠋` `[zwj, i, a, fvs1]` / `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]`) normalizes uniformly
+  to `‍ᠭ᠌` `[zwj, g, fvs2]` and standalone `[O, Aa]` (`‍ᠪ᠋` `[zwj, b, fvs1]` /
+  `‍ᠤᠠ᠋` `[zwj, u, a, fvs1]` / `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]`) normalizes
+  uniformly to `‍ᠪ᠋` `[zwj, b, fvs1]`, matching the `...ᠭ᠌` `[..., g, fvs2]` / `...ᠪ᠋` `[..., b, fvs1]`
+  suffixes of longer chains.
 - The **Z-Keep tooth-forming ligature guard** in `src/redundant_zwnj.rs` retains `Zwnj` whenever it
-  separates `<bowed> [Zwj*]` from a chain-final `[Zwj*] Aa` (e.g. `ᠪ‌ᠠ᠌` and `ᠪ‌‍ᠠ` both keep
-  `Zwnj` as `B Zwnj Aa` instead of collapsing into tooth-bearing `B A Aa`).
+  separates `<bowed> [Zwj*]` from a chain-final `[Zwj*] Aa` (e.g. `ᠪ‌ᠠ᠌` `[b, zwnj, a, fvs2]` and
+  `ᠪ‌‍ᠠ` `[b, zwnj, zwj, a]` both keep `Zwnj` as `B Zwnj Aa` instead of collapsing into tooth-bearing
+  `B A Aa`).
 - All 1,986 corpus golden vectors (`shape` and `normalized_cps`) remain 100% byte-identical to `/5`;
   only the version header advances to `mng-canonical/6`.
 
-**Migration:** rebuild persisted keys for texts that contain standalone `‍ᠭ` / `ᠢ᠋ᠠ᠋` / `‍ᠪ᠋` / `ᠤ᠋ᠠ᠋`
+**Migration:** rebuild persisted keys for texts that contain standalone `‍ᠭ` `[zwj, g]` /
+`ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]` / `‍ᠪ᠋` `[zwj, b, fvs1]` / `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]`
 or `<bowed> + ZWNJ + Aa`.
 Retain the original source text for regeneration, record `canonical_version()` with the new keys,
 and do not compare keys from different policy versions as if they were interchangeable.
@@ -451,17 +463,18 @@ and o, written units `B O`, initial form), so the glyph order *is* the glyph →
 font shows exactly the written units of the rule data — the generator refuses a font that brings
 another — so `WrittenUnit` needs nothing of its own for it.
 
-What ships: `fonts/hudum.otf`, the font stripped of its outlines, metrics, names and GPOS (GSUB,
-GDEF, cmap and the sfnt skeleton remain: 30 KB, 976 glyphs); `fonts/hudum.glyphs.txt`, its glyph
-order; and `src/generated/font_hudum.rs`, the mapping as a static table. Nothing of mongfontbuilder
-itself. `fonts/mongfontbuilder.json` pins the upstream commit the font was built at and the
-checksums; `python/scripts/gen_font_shaper.py` rebuilds all of it from a clone of that commit (see
-[`development.md`](development.md#updating-the-bundled-shaping-font)).
+What ships: `fonts/hudum.otf`, the font built from `mongfontbuilder v0.15.4` stripped of its outlines,
+metrics, names and GPOS (GSUB, GDEF, cmap and the sfnt skeleton remain: 30 KB, 976 glyphs);
+`fonts/hudum.glyphs.txt`, its glyph order; and `src/generated/font_hudum.rs`, the mapping as a static
+table. Nothing of mongfontbuilder itself. `fonts/mongfontbuilder.json` pins the upstream commit the
+font was built at and the checksums; `python/scripts/gen_font_shaper.py` rebuilds all of it from a
+clone of that commit (see [`development.md`](development.md#updating-the-bundled-shaping-font)).
 
 Shaping a word: validate the characters as the rule engine does, push them into a HarfBuzz buffer
 one cluster per character, shape under the font's `MNG` language system, map each glyph through the
-table, then run the same post-passes as the rule engine — the control-character rounds and duplicate
-unification — so `FontShaper::shape` and `Shaper::shape` are comparable unit for unit. A
+table, then run the same post-passes as the rule engine — single-pass duplicate expansion
+(`expand`, E1–E9) followed by control canonicalization (`canonical_controls`) — so
+`FontShaper::shape` and `Shaper::shape` are comparable unit for unit. A
 character of the block the font has no glyph for (a letter of another writing system, an Ali Gali
 sign, an unassigned code point) is `Error::UnsupportedChar`, where the rule engine shapes it to
 nothing. The reading of the controls follows the rule engine: an FVS is never a
@@ -473,12 +486,11 @@ comes out after the ligature; it is recognised by its character index against th
 letters and dropped from the public shape, as the redundant-ZWJ pass drops any joiner between two
 joined letter units.
 
-The two backends disagree exactly where the font and the ported rules do. On every fixture word
-(the Hudum corpora and goldens) the only disagreement is `e n fvs3 mvs e` (EAC `XIM11-46`): the
-font draws the form the FVS3 selects, the EAC suite and the engine read the FVS3 as invalid —
-mongfontbuilder marks the row as an expected failure (`tests/font_vs_engine.rs` pins it). On
-random strings the backends part on about 0.7% of inputs, in edge rules the corpora do not reach
-(`FontShaper` is what the font draws there); `examples/compare.rs` lists them (see
+On `hudum.otf` (`mongfontbuilder v0.15.4`), `FontShaper` and `Shaper` agree with zero
+disagreements across every fixture word (all Hudum corpora and goldens — `tests/font_vs_engine.rs`
+pins `KNOWN = &[]`), every boundary template word (~18k words in `boundary_words_shape_alike`),
+and the 100k fixed-seed random strings gated in CI (`--fail-on-diff`). `examples/compare.rs` can
+still compare the two backends on fresh random seeds or custom corpora (see
 [`development.md`](development.md#comparing-the-two-shapers)).
 
 Cost: harfrust and its crates (18), Rust 1.85, ~4.4 µs per word against ~0.8 µs for the rule
@@ -500,7 +512,7 @@ Both test suites read the same fixtures, which live once under the crate's `test
 | Fixture | Contents |
 |---|---|
 | `tests/data/core-hud.tsv` | 177 rows — mongfontbuilder's curated regression set (225 cases) |
-| `tests/data/eac-hud.tsv` | 3512 rows — GB/T 25914-2023 (3513 cases, 5 UTN-xfail) |
+| `tests/data/eac-hud.tsv` | 3512 rows — GB/T 25914-2023 (3513 cases, 6 UTN-xfail) |
 | `tests/golden/mng-canonical-v1.jsonl` | 1986 canonical vectors |
 | `tests/golden/mng-phase-trace-v1.json` | 15 phase-trace vectors |
 | `tests/data/mongfontbuilder/*.tsv` | the font backend's suites: mongfontbuilder's `core-hudum` and `eac-hudum` at the pinned commit |

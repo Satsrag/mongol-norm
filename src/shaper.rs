@@ -1,5 +1,7 @@
 //! The shaper: data indexes, written-unit resolution, the context helpers the rules use, and the
-//! public shaping entry points (`shape`, `same_shape`, `shape_detailed`, `trace`).
+//! public shaping entry points (`shape`, `same_shape`, `shape_detailed`, `canonical_units`,
+//! `trace`). For the complete catalog of reachable and expanded-away [`WrittenUnit`] outputs, see
+//! `docs/written-units.md`.
 use std::collections::{HashMap, HashSet};
 
 use crate::controls::{canonical_controls, canonical_controls_items};
@@ -512,10 +514,16 @@ impl Shaper {
     /// final `G` (including lone `Zwj + G`), `B2` (all positions, including lone `Zwj + B2`),
     /// `<bowed> [Zwj*] Aa:fina`, and standalone `A:isol` expand to `O A`, `A A`, `N N`, `O O`,
     /// `I Aa`, `O Aa`, `<bowed> [Zwj*] A Aa`, and `A Aa`.
-    /// That makes `shape` a pure-expansion fingerprint of the visible word — ᠠᠷᠠᠳ and ᠠᠷᠠᠤᠠ are
-    /// one word and shape identically, as do ᠪᠠ and ᠪᠠᠠ᠋. The standard's own unit sequence, which
-    /// keeps all nine apart, is [`Shaper::shape_raw`]. `docs/internals.md` ("Duplicate encodings")
-    /// has the evidence and the termination argument.
+    /// That makes `shape` a pure-expansion fingerprint of the visible word — `ᠠᠷᠠᠳ` and `ᠠᠷᠠᠤᠠ`
+    /// are one word and shape identically, as do `ᠪᠠ` and `ᠪᠠᠠ᠋` (`[b, a, a, fvs1]`). The
+    /// standard's own unit sequence, which keeps all nine apart, is [`Shaper::shape_raw`].
+    ///
+    /// Of the 42 [`WrittenUnit`] variants, 39 can appear in `shape()` (35 letter units plus the 4
+    /// structural controls `Mvs`, `Nirugu`, `Zwj`, `Zwnj`), while 3 (`B2`, `Cr`, `Dd`) are
+    /// unconditionally expanded away and never appear in `shape()`. See
+    /// [docs/written-units.md](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)
+    /// for the complete unit-by-unit reference and `docs/internals.md` ("Duplicate encodings")
+    /// for the evidence and invariants.
     ///
     /// Errors with [`Error::NonMongolianChar`] on anything but Mongolian letters, FVS, MVS,
     /// NNBSP, nirugu, ZWJ and ZWNJ — use [`Shaper::normalize_text`] for mixed-script text.

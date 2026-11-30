@@ -35,7 +35,7 @@ pub enum Error {
         written_units: Vec<WrittenUnit>,
     },
     /// `parse_written_units`: a name that is neither a unit known to the normalize table nor
-    /// `Mvs`/`Nirugu`/`Zwj`.
+    /// `Mvs`/`Nirugu`/`Zwj`/`Zwnj`.
     UnknownWrittenUnit {
         /// Index of the unit in the parsed sequence.
         index: usize,

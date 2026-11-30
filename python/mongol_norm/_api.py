@@ -119,23 +119,31 @@ class MongolianShaper:
         ``<bowed> [Zwj*] Aa:fina`` → ``<bowed> [Zwj*] A Aa``, and standalone
         ``A:isol`` → ``A Aa``. That makes ``shape`` a pure-expansion fingerprint
         of the visible word — ᠠᠷᠠᠳ and ᠠᠷᠠᠤᠠ are one word and shape identically,
-        as do ᠪᠠ, ᠪᠠᠠ᠋ and ᠪ‍ᠠ᠋. The standard's own unit sequence, which keeps all
+        as do ᠪᠠ, ᠪᠠᠠ᠋ (``[b, a, a, fvs1]``) and ᠪ‍ᠠ᠋ (``[b, zwj, a, fvs1]``).
+        Of the 42 ``WrittenUnit`` names, 39 can appear in ``shape()`` (35 letter
+        units plus ``Mvs``, ``Nirugu``, ``Zwj``, ``Zwnj``), while ``B2``, ``Cr``,
+        and ``Dd`` are expanded away; see ``docs/written-units.md`` for the full
+        catalog. The standard's own unit sequence, which keeps all
         nine apart, is the non-public :meth:`_shape_raw`.
         九个书写单元与另一串单元的墨迹完全相同，此处在控制符清理前一次性按**纯展开**
         （1→2，零合并）全部统一：``Dd`` → ``O A``、词中 ``H`` → ``A A``、
         词中 ``Hx`` → ``N N``、全位置 ``Cr`` → ``O O``、全词尾 ``G`` → ``I Aa``、
         全位置 ``B2`` → ``O Aa``、``<bowed> [Zwj*] Aa:fina`` →
         ``<bowed> [Zwj*] A Aa``、独立 ``A:isol`` → ``A Aa``。
+        全部 42 个书写单元中，``shape()`` 实际可能输出 39 个（35 个字母单元 + 4 个结构控制符），
+        ``B2`` / ``Cr`` / ``Dd`` 已被彻底展开；完整参考见 ``docs/written-units.md``。
 
         For the same reason a ZWJ appears as ``Zwj`` only where it changes the ink.
         One between two letters that already join, next to a nirugu, doubled, or at a
         word edge whose joined and unjoined forms are the same shape (a reviewed Hudum
-        table, see ``docs/internals.md``) is dropped after expansion, so ᠯᠢᠡ᠋ and
-        ᠯᠢ + ZWJ + ᠡ᠋ are both ``L I Aa``, ᠪᠠ / ᠪᠠᠠ᠋ / ᠪ‍ᠠ᠋ are all ``B A Aa``,
-        and lone ‍ᠭ / ‍ᠪ᠋ expand and drop their redundant ``Zwj`` to ``I Aa`` /
-        ``O Aa``. An MVS is a segment edge, so a ZWJ next to it is judged like one
-        at the word edge. Consecutive identical ZWJ, ZWNJ and MVS units merge;
-        ``Nirugu`` keeps its count and order.
+        table, see ``docs/internals.md``) is dropped after expansion, so ᠯᠢᠡ᠋
+        (``[l, i, e, fvs1]``) and ᠯᠢ‍ᠡ᠋ (``[l, i, zwj, e, fvs1]``) are both
+        ``L I Aa``, ᠪᠠ / ᠪᠠᠠ᠋ (``[b, a, a, fvs1]``) / ᠪ‍ᠠ᠋ (``[b, zwj, a, fvs1]``)
+        are all ``B A Aa``, and lone ‍ᠭ (``[zwj, g]``) / ‍ᠪ᠋ (``[zwj, b, fvs1]``)
+        expand and drop their redundant ``Zwj`` to ``I Aa`` / ``O Aa``. An MVS is a
+        segment edge, so a ZWJ next to it is judged like one at the word edge.
+        Consecutive identical ZWJ, ZWNJ and MVS units merge; ``Nirugu`` keeps its
+        count and order.
         同理，ZWJ 只在改变字形时作为 ``Zwj`` 出现：两侧已连写、挨着 nirugu、重复、或词首尾
         连写形与非连写形同形（见 ``docs/internals.md`` 的表）的 ZWJ 在展开后去掉；
         MVS 是段边缘，紧挨 MVS 的 ZWJ 按词首/词尾规则处理。连续同类 ZWJ、ZWNJ、MVS 归并，Nirugu 保留数量与顺序。
@@ -147,8 +155,9 @@ class MongolianShaper:
         breaks are removed using reviewed per-letter positional equivalences, with
         a Z-Keep ligature guard that retains ``Zwnj`` whenever removing it would
         join a bowed unit directly to a chain-final ``Aa`` and grow an extra tooth
-        (so ᠪ‌ᠠ᠌ stays ``B Zwnj Aa``). Identical control runs merge, ZWJ drops, and
-        ZWNJ scans repeatedly until stable. A lone ``Zwj`` or ``Zwnj`` is kept.
+        (so ᠪ‌ᠠ᠌ ``[b, zwnj, a, fvs2]`` stays ``B Zwnj Aa``). Identical control runs
+        merge, ZWJ drops, and ZWNJ scans repeatedly until stable. A lone ``Zwj`` or
+        ``Zwnj`` is kept.
         ZWNJ（U+200C）打断连写：其前字母取 ``fina``/``isol``、其后字母取 ``init``/``isol``，
         而上下文规则（元音和谐、阴阳标记、chachlag、虚词）像参考字体一样穿过它。先一次性展开全部
         9 条同形规则，再归并连续同类控制符并循环执行 ZWJ、ZWNJ 删除至稳定（含弓形造齿连字守卫
@@ -349,33 +358,37 @@ class MongolianShaper:
 
         ``written_units`` may be the direct output of :meth:`shape`. Structural
         written-unit names are PascalCase: ``Mvs``, ``Nirugu``, ``Zwj``, and ``Zwnj``.
-        After control normalization and duplicate unification as described
+        After single-pass duplicate expansion and control canonicalization as described
         below, the encoder splits at the remaining ``Zwnj`` units and encodes each segment
         independently. Both the standalone segments and the rejoined output
         must reshape to their exact targets. Letter positions are inferred
         from sequence order and structural controls; this API does not accept
         explicit position records or infer/insert controls, except that C3/C4
         contracts a standalone ``O+Aa`` / ``I+Aa`` chain to ``Zwj+B2`` /
-        ``Zwj+G`` (``\u200dᠪ᠋`` / ``\u200dᠭ᠌``) for suffix stability. Aside from
+        ``Zwj+G`` (``\u200dᠪ᠋`` ``[zwj, b, fvs1]`` / ``\u200dᠭ᠌`` ``[zwj, g, fvs2]``)
+        for suffix stability. Aside from
         that C3/C4 contraction, ZWJ is emitted only when ``Zwj`` is present in
         the request. An empty sequence returns an empty string.
         ``written_units`` 可直接使用 :meth:`shape` 的输出。外部调用方也可将结构
         token 写作 PascalCase：``Mvs``、``Nirugu``、``Zwj``、``Zwnj``。
-        请求经控制符规范化与同形归一后，按剩余 ``Zwnj`` 分段独立编码，每段及拼回后的整体均须精确保形。
+        请求经单趟同形展开与控制符规范化后，按剩余 ``Zwnj`` 分段独立编码，每段及拼回后的整体均须精确保形。
         字母位置由序列顺序与结构 control 推导；本 API 不接受显式位置 record，
         也不推断或插入 control（仅 C3/C4 收缩独立 ``O+Aa`` / ``I+Aa`` 链时补前导
-        ``Zwj`` 编码为 ``\u200dᠪ᠋`` / ``\u200dᠭ᠌`` 以保持后缀稳定）。除此以外，
+        ``Zwj`` 编码为 ``\u200dᠪ᠋`` ``[zwj, b, fvs1]`` / ``\u200dᠭ᠌`` ``[zwj, g, fvs2]``
+        以保持后缀稳定）。除此以外，
         只有请求含 ``Zwj`` 时才输出 ZWJ；空序列返回空字符串。
 
-        The request goes through the same stable control-normalization loop and
-        duplicate expansion as :meth:`shape`, then contracts the four chain-tail
-        pairs before table lookup, so ``["L", "I", "Zwj", "Aa"]`` is encoded as
-        ``ᠯᠭ᠌`` — exactly like the text ᠯᠢ + ZWJ + ᠡ᠋ — and a ``Zwj`` that changes
-        no glyph is not emitted. The result is accepted only when it reshapes to
+        The request goes through the same single-pass duplicate expansion (``E1–E9``)
+        and stable control-canonicalization loop as :meth:`shape`, then contracts the
+        four chain-tail pairs (``C1–C4``) before table lookup, so
+        ``["L", "I", "Zwj", "Aa"]`` is encoded as ``ᠯᠭ᠌`` (``[l, g, fvs2]``) —
+        exactly like the text ᠯᠢ‍ᠡ᠋ (``[l, i, zwj, e, fvs1]``) — and a ``Zwj`` that
+        changes no glyph is not emitted. The result is accepted only when it reshapes to
         that folded sequence. An unknown/malformed unit or an unencodable sequence
         raises instead of guessing or returning a partial result.
-        请求先经过与 :meth:`shape` 相同的控制符规范化循环和同形单元展开，再在查表前收缩
-        4 条链尾对（``L I Zwj Aa`` 编码为 ``ᠯᠭ᠌``），不改变字形的 ``Zwj`` 不会输出。仅当
+        请求先经过与 :meth:`shape` 相同的单趟同形展开（``E1–E9``）与控制符规范化循环，再在查表前收缩
+        4 条链尾对（``C1–C4``，如 ``L I Zwj Aa`` 编码为 ``ᠯᠭ᠌`` ``[l, g, fvs2]``），不改变字形的
+        ``Zwj`` 不会输出。仅当
         输出重新 shape 后与规整后的序列完全一致时才接受。未知/非法 unit 或无法编码的序列
         会抛出异常，不猜测，也不返回部分结果。
 

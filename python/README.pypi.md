@@ -87,7 +87,9 @@ shaper.canonical_version                    # → 'mng-canonical/6'
   with `.text` and `.written_units`). Pass `strict=False` to get the input back unchanged instead.
 - Locale: `"MNG"` (Hudum), the only one. Todo, Sibe and Manchu are not supported.
 
-Written-unit input, if you already have a shape:
+Written-unit input, if you already have a shape (see
+[`docs/written-units.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)
+for the complete vocabulary of all 42 `WrittenUnit` names):
 
 ```python
 shaper.canonical_units(["A", "B2"])                    # → ['A', 'O', 'Aa']
@@ -95,16 +97,17 @@ shaper.canonical_positioned_units([
     {"unit": "B", "position": "init"},
     {"unit": "Aa", "position": "isol"},
 ])                                                     # → ['B', 'Mvs', 'Aa']
-shaper.normalize_written_units(["B", "Aa"])            # → 'ᠪᠠ᠋'
+shaper.normalize_written_units(["B", "A", "Aa"])       # → 'ᠪᠠ᠋' [b, a, fvs1] (["B", "Aa"] folds to the same)
 shaper.normalize_positioned_written_units([
     {"unit": "B", "position": "init"},
     {"unit": "Aa", "position": "fina"},
-])                                                     # → 'ᠪᠠ᠋'
-shaper.parse_written_units("B+Aa")                     # → ['B', 'Aa']
+])                                                     # → 'ᠪᠠ᠋' [b, a, fvs1]
+shaper.parse_written_units("B+A+Aa")                   # → ['B', 'A', 'Aa']
 ```
 
-Debugging: `shape_detailed(text)` (per-token breakdown whose `written` units align with `shape()`),
-`trace(text)` (rule-by-rule trace), `rule_names()`.
+Debugging: `shape_detailed(text)` (per-token breakdown whose `written` units align with `shape()`,
+while internal `_shape_raw(text)` / `_shape_detailed_raw(text)` expose pre-expansion UTN #57
+units), `trace(text)` (rule-by-rule trace), `rule_names()`.
 
 ### Command line
 
@@ -121,6 +124,7 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # one word per line
 ### Links
 
 - Source, issues, docs: <https://github.com/Satsrag/mongol-norm>
+- Written units reference: [`docs/written-units.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)
 - How it works: [`docs/internals.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/internals.md)
 - License: MIT. Rules and data derived from UTN #57 and
   [mongfontbuilder](https://github.com/Kushim-Jiang/mongfontbuilder) (MIT); see
@@ -189,4 +193,5 @@ shaper.canonical_version                    # → 'mng-canonical/6'
   传 `strict=False` 则原样返回。
 - locale：只有 `"MNG"`（回鹘式），不支持托忒文、锡伯文、满文。
 
-书写单元输入、调试接口和命令行见上方英文部分，用法相同。
+书写单元输入、调试接口和命令行见上方英文部分，用法相同。完整的 `shape()` 输出书写单元参考见
+[`docs/written-units.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)。

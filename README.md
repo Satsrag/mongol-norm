@@ -77,11 +77,13 @@ pip install mongol-norm
 
 ### Usage
 
-`shape` returns the written-unit sequence, a fingerprint of the visible word (all nine visual
-duplicates unified by 1→2 expansion, never merging, with redundant controls dropped). `same_shape`
-reports whether two encodings render identically. `normalize` maps a single word to one
-canonical Unicode string per shape; `normalize_text` does the same for free-form text,
-normalizing Mongolian words and leaving everything else unchanged.
+`shape` returns the [written-unit sequence](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md),
+a fingerprint of the visible word (all nine visual duplicates unified by single-pass 1→2 expansion,
+never merging, followed by control canonicalization). `same_shape` reports whether two encodings
+render identically. `normalize` maps a single word to one canonical Unicode string per shape
+(`mng-canonical/6`); `normalize_text` does the same for free-form text, normalizing Mongolian words
+and leaving everything else unchanged. `shape_detailed` returns a per-token breakdown whose
+`written` units align exactly with `shape`.
 
 > [!WARNING]
 > **Beta.** `normalize` output is a unified encoding by **glyph shape**, **not standard spelling**,
@@ -161,21 +163,42 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # one word per line
 
 `mongol-norm --help` lists every option.
 
+### Written units (`shape()` output)
+
+`WrittenUnit` defines **42** variants in total, of which **39** can appear in `Shaper::shape()`
+output and **3** are always expanded away:
+
+- **35 reachable letter units:** `A`, `Aa`, `B`, `C`, `Ch`, `D`, `F`, `G`, `Gx`, `H`, `Hr`, `Hx`,
+  `I`, `Ix`, `J`, `K`, `K2`, `L`, `M`, `N`, `O`, `P`, `R`, `Rh`, `S`, `Sh`, `Sz`, `T`, `U`, `Ue`,
+  `Ux`, `W`, `Y`, `Z`, `Zr` (the 7 bowed units are `B`, `P`, `F`, `G`, `Gx`, `K`, `K2`).
+- **4 reachable structural control units:** `Mvs` (`U+180E`, with `NNBSP` `U+202F` folded in),
+  `Nirugu` (`U+180A`, count and order preserved), `Zwj` (`U+200D`, kept only where it changes ink
+  or stands alone), `Zwnj` (`U+200C`, kept where a break changes ink — including the Z-Keep guard
+  between a bowed unit and chain-final `Aa` — or stands alone).
+- **3 never emitted by `shape()`** (unconditionally expanded by `E1–E9`, still available in
+  `shape_raw()` / `shape_detailed_raw()`): `B2` (`→ O+Aa`), `Cr` (`→ O+O`), `Dd` (`→ O+A`).
+- **Key position exclusions in `shape()`:** no `A:isol` (`→ A+Aa`), no `G:fina` (`→ I+Aa`), no
+  `H:medi` (`→ A+A`), no `Hx:medi` (`→ N+N`), and no `<bowed> [Zwj*] Aa:fina` (`→ <bowed> A+Aa`).
+
+See the full per-unit table, positions, control rules, and verified examples in
+[**`docs/written-units.md`**](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md).
+
 ### Notes
 
 - **Hudum** (`MNG`) only. Todo, Sibe and Manchu are not supported.
 - A word whose shape the built-in table cannot encode fails with an error rather than being
   guessed; `normalize_allow_fallback` (Python: `strict=False`) returns it unchanged instead.
-- Shaping passes 100% of mongfontbuilder's `core-hud` and GB/T 25914-2023 `eac-hud` suites;
-  normalization round-trips every corpus word (`shape(normalize(x)) == shape(x)`). The font
-  backend passes the Hudum suites of the mongfontbuilder commit it is pinned to, with the EAC
-  rows mongfontbuilder itself marks as expected failures, and shapes every corpus word like the
-  rule engine but one (`XIM11-46`, one of those rows).
+- Shaping passes 100% of mongfontbuilder's `core-hud` and GB/T 25914-2023 `eac-hud` suites (with
+  the 6 upstream UTN-xfail rows); normalization round-trips every corpus word
+  (`shape(normalize(x)) == shape(x)`). The font backend (`hudum.otf`, mongfontbuilder `v0.15.4`)
+  passes the pinned Hudum suites (with the 4 EAC rows mongfontbuilder marks as expected failures)
+  and matches the rule engine on every corpus, golden, boundary, and CI-gated random test word.
 - This project was written with [Claude Code](https://claude.ai/code); tests and core code were
   reviewed by hand. Please report problems as [issues](https://github.com/Satsrag/mongol-norm/issues).
 
 ### More
 
+- [`docs/written-units.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md) — complete `WrittenUnit` reference (`shape()` reachable / expanded-away units, positions, controls, examples)
 - [`docs/internals.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/internals.md) — shaping pipeline, duplicate encodings, normalization algorithm
 - [`docs/data-format.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/data-format.md) — JSON rule tables, for ports to other languages
 - [`docs/development.md`](https://github.com/Satsrag/mongol-norm/blob/main/docs/development.md) — repository layout, running the tests
@@ -248,7 +271,11 @@ pip install mongol-norm
 
 ### 用法
 
-`shape` 返回书写单元序列，即可见词形的指纹（9 条同形规则全部按单向 1→2 展开统一、零合并，并清理冗余控制符）。`same_shape` 判断两种编码渲染结果是否相同。`normalize` 把单个词映射成同一 shape 对应的一个规范 Unicode 字符串；`normalize_text` 用于自由文本，只规范化其中的蒙古文词，其余原样保留。
+`shape` 返回[书写单元序列](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)，
+即可见词形的指纹（先一次性按单向 1→2 展开统一全部 9 条同形规则、零合并，再做控制符规范化）。`same_shape`
+判断两种编码渲染结果是否相同。`normalize` 把单个词映射成同一 shape 对应的一个规范 Unicode 字符串（`mng-canonical/6`）；`normalize_text`
+用于自由文本，只规范化其中的蒙古文词，其余原样保留。`shape_detailed` 返回逐 token 整形明细，其 `written`
+字段与 `shape` 严格对齐。
 
 > [!WARNING]
 > **Beta 提醒：** `normalize` 输出的是**按字形统一的编码**，**不是标准拼写**，后续版本可能变化。建议保留原文；保存规范化键时，同时记录 `canonical_version()`，版本变化后重建。
@@ -307,19 +334,31 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # 一行一个词
 [Python 文档](https://github.com/Satsrag/mongol-norm/blob/main/python/README.pypi.md)；`mongol-norm --help`
 列出全部参数。
 
+### 书写单元速查（`shape()` 输出）
+
+`WrittenUnit` 枚举共 **42** 个变体，其中 **39** 个可出现在 `Shaper::shape()` 输出中，**3** 个会被无条件展开：
+
+- **35 个可达字母单元：** `A`、`Aa`、`B`、`C`、`Ch`、`D`、`F`、`G`、`Gx`、`H`、`Hr`、`Hx`、`I`、`Ix`、`J`、`K`、`K2`、`L`、`M`、`N`、`O`、`P`、`R`、`Rh`、`S`、`Sh`、`Sz`、`T`、`U`、`Ue`、`Ux`、`W`、`Y`、`Z`、`Zr`（7 个弓形辅音单元为 `B`、`P`、`F`、`G`、`Gx`、`K`、`K2`）。
+- **4 个可达结构控制符单元：** `Mvs`（`U+180E`，含 `NNBSP` `U+202F` 折叠）、`Nirugu`（`U+180A`，数量与顺序原样保留）、`Zwj`（`U+200D`，仅在改变字形或单独出现时保留）、`Zwnj`（`U+200C`，仅在断点影响字形——含弓形与词尾 `Aa` 之间的 Z-Keep 守卫——或单独出现时保留）。
+- **3 个永不出现在 `shape()` 中**（经 `E1–E9` 全位置展开，仍可见于 `shape_raw()` / `shape_detailed_raw()`）：`B2`（`→ O+Aa`）、`Cr`（`→ O+O`）、`Dd`（`→ O+A`）。
+- **`shape()` 中的典型位置禁区：** 无独立 `A:isol`（`→ A+Aa`）、无词尾 `G:fina`（`→ I+Aa`）、无词中 `H:medi`（`→ A+A`）与 `Hx:medi`（`→ N+N`）、弓形单元后不直接（或仅隔 `Zwj+`）紧跟链尾 `Aa:fina`（`→ <bowed>+A+Aa`）。
+
+完整 42 单元对照表、可用位置、控制符条件与实测词例见 [**`docs/written-units.md`**](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)。
+
 ### 说明
 
 - 只支持 **回鹘式**（`MNG`），不支持托忒文、锡伯文、满文。
 - 内置表无法编码的 shape 会报错而不是乱猜；`normalize_allow_fallback`（Python：`strict=False`）则原样返回。
-- 整形 100% 通过 mongfontbuilder 的 `core-hud` 与 GB/T 25914-2023 `eac-hud` 测试集；规范化对全部语料词
+- 整形 100% 通过 mongfontbuilder 的 `core-hud` 与 GB/T 25914-2023 `eac-hud` 测试集（含上游 6 条 UTN-xfail）；规范化对全部语料词
   满足 `shape(normalize(x)) == shape(x)`。字体后端（Rust feature `font`，需要 Rust 1.85）用
-  [harfrust](https://github.com/harfbuzz/harfrust)（HarfBuzz 的 Rust 移植）跑 mongfontbuilder 生成的
-  回鹘式字体（去掉轮廓，30 KB），结果就是参照字体画出来的写法；通过所钉住的 mongfontbuilder 提交的回鹘式
-  测试集，全部语料词与规则引擎一致（仅 `XIM11-46` 一处不同，上游也标为预期失败）。`normalize` 始终用规则引擎。
+  [harfrust](https://github.com/harfbuzz/harfrust)（HarfBuzz 的 Rust 移植）跑 mongfontbuilder `v0.15.4` 生成的
+  回鹘式字体（`hudum.otf`，去掉轮廓，30 KB），结果就是参照字体画出来的写法；通过所钉住提交的回鹘式
+  测试集（含上游标为预期失败的 4 条 EAC 用例），在全部语料、golden、边界用例及 CI 门禁随机样本上均与规则引擎完全一致。`normalize` 始终用规则引擎。
 - 本项目用 [Claude Code](https://claude.ai/code) 编写，测试与核心代码经人工审核。遇到问题请提
   [issue](https://github.com/Satsrag/mongol-norm/issues)。
 
-更多：[实现原理](https://github.com/Satsrag/mongol-norm/blob/main/docs/internals.md) ·
+更多：[书写单元参考](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md) ·
+[实现原理](https://github.com/Satsrag/mongol-norm/blob/main/docs/internals.md) ·
 [数据格式](https://github.com/Satsrag/mongol-norm/blob/main/docs/data-format.md) ·
 [开发与测试](https://github.com/Satsrag/mongol-norm/blob/main/docs/development.md) ·
 [发布流程](https://github.com/Satsrag/mongol-norm/blob/main/docs/releasing.md)

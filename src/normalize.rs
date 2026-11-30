@@ -566,10 +566,14 @@ impl Shaper {
 
     /// Canonical, FVS-pinned encoding of one Mongolian word: within the normalize table's domain,
     /// `shape(x) == shape(y)` ⟹ `normalize(x) == normalize(y)`, and
-    /// `shape(normalize(x)) == shape(x)`. Every ZWNJ is preserved, including leading,
-    /// trailing, repeated and control-only breaks; letters and FVS are canonically encoded.
-    /// The parsed shape is encoded independently on each side of ZWNJ, so every output segment
-    /// also preserves its target shape when shaped on its own.
+    /// `shape(normalize(x)) == shape(x)`.
+    ///
+    /// Redundant `Zwj` and `Zwnj` controls are removed (keeping tooth-preventing `Zwnj` in
+    /// `<bowed> + Zwnj + Aa:fina` and lone `[Zwj]` / `[Zwnj]`), consecutive identical
+    /// `Zwj`/`Zwnj`/`Mvs` runs are merged, and every `Nirugu` is preserved. After chain-tail
+    /// contraction (`C1–C4`), the canonical target shape is encoded independently on each side of
+    /// every surviving `Zwnj`, so each output segment preserves its target shape on its own.
+    /// Letters and FVS may be rewritten to their FVS-pinned canonical forms.
     ///
     /// Strict (the Python default): an uncovered shape is [`Error::NormalizationFallback`].
     /// Errors with [`Error::NonMongolianChar`] on mixed-script input — see
