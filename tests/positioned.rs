@@ -180,6 +180,31 @@ fn test_validation_order_precedence() {
         .unwrap_err(),
         Error::RedundantChachlagMvs { index: 2 }
     );
+    assert_eq!(
+        positioned(
+            &shaper,
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::N, UnitPosition::Medi),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Aa, UnitPosition::Isol),
+            ]
+        )
+        .unwrap_err(),
+        Error::RedundantChachlagMvs { index: 2 }
+    );
+    assert_eq!(
+        positioned(
+            &shaper,
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Nirugu, UnitPosition::Control),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+            ]
+        )
+        .unwrap_err(),
+        Error::ChainPositionMismatch
+    );
 }
 
 #[test]
@@ -569,11 +594,22 @@ fn test_one_sided_joiners_and_repeated_controls() {
 }
 
 #[test]
-fn test_long_invalid_chain_fails_closed_without_recursion_error() {
+fn test_long_chains_stay_iterative_and_invalid_ones_fail_closed() {
     let shaper = shaper();
-    let mut invalid = vec![rec(WrittenUnit::Mvs, UnitPosition::Control)];
+    let mut mvs_medi_chain = vec![rec(WrittenUnit::Mvs, UnitPosition::Control)];
+    mvs_medi_chain.extend(vec![rec(WrittenUnit::A, UnitPosition::Medi); 998]);
+    mvs_medi_chain.push(rec(WrittenUnit::A, UnitPosition::Fina));
+    let mut expected_mvs_units = vec![WrittenUnit::Mvs, WrittenUnit::Zwj];
+    expected_mvs_units.extend(vec![WrittenUnit::A; 999]);
+    assert_eq!(
+        positioned(&shaper, &mvs_medi_chain).unwrap(),
+        plain(&shaper, &expected_mvs_units)
+    );
+
+    let mut invalid = vec![rec(WrittenUnit::A, UnitPosition::Init)];
     invalid.extend(vec![rec(WrittenUnit::A, UnitPosition::Medi); 998]);
     invalid.push(rec(WrittenUnit::A, UnitPosition::Fina));
+    invalid.push(rec(WrittenUnit::Mvs, UnitPosition::Control));
     let error = positioned(&shaper, &invalid).unwrap_err();
     assert_eq!(error, Error::ChainPositionMismatch);
     assert!(error
@@ -1052,29 +1088,12 @@ fn test_rejects_invalid_and_redundant_explicit_mvs() {
         ],
         vec![
             rec(WrittenUnit::Mvs, UnitPosition::Control),
-            rec(WrittenUnit::Aa, UnitPosition::Fina),
-        ],
-        vec![
-            rec(WrittenUnit::T, UnitPosition::Init),
-            rec(WrittenUnit::A, UnitPosition::Medi),
-            rec(WrittenUnit::L, UnitPosition::Fina),
-            rec(WrittenUnit::Mvs, UnitPosition::Control),
-            rec(WrittenUnit::Aa, UnitPosition::Fina),
-        ],
-        vec![
-            rec(WrittenUnit::Mvs, UnitPosition::Control),
-            rec(WrittenUnit::N, UnitPosition::Medi),
-        ],
-        vec![
-            rec(WrittenUnit::Mvs, UnitPosition::Control),
-            rec(WrittenUnit::B, UnitPosition::Medi),
-            rec(WrittenUnit::O, UnitPosition::Medi),
-            rec(WrittenUnit::G, UnitPosition::Fina),
-        ],
-        vec![
-            rec(WrittenUnit::Mvs, UnitPosition::Control),
             rec(WrittenUnit::Nirugu, UnitPosition::Control),
-            rec(WrittenUnit::U, UnitPosition::Fina),
+            rec(WrittenUnit::Mvs, UnitPosition::Control),
+        ],
+        vec![
+            rec(WrittenUnit::Mvs, UnitPosition::Control),
+            rec(WrittenUnit::Mvs, UnitPosition::Control),
         ],
         vec![
             rec(WrittenUnit::Mvs, UnitPosition::Control),
@@ -1084,6 +1103,297 @@ fn test_rejects_invalid_and_redundant_explicit_mvs() {
     ] {
         let error = positioned(&shaper, &records).unwrap_err();
         assert_eq!(error, Error::ChainPositionMismatch, "{records:?}");
+    }
+}
+
+#[test]
+fn test_explicit_mvs_before_medi_fina_and_nirugu() {
+    type MvsCase<'a> = (
+        &'a [PositionedWrittenUnit],
+        &'a [WrittenUnit],
+        &'a [WrittenUnit],
+        &'a str,
+    );
+    let shaper = shaper();
+    let cases: &[MvsCase<'_>] = &[
+        // `[Mvs:control, Aa:fina]` inserts implicit leading Zwj, which drops as redundant (`Aa:fina ≡ Aa:isol`).
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Aa, UnitPosition::Fina),
+            ],
+            &[WrittenUnit::Mvs, WrittenUnit::Zwj, WrittenUnit::Aa],
+            &[WrittenUnit::Mvs, WrittenUnit::Aa],
+            "\u{180E}\u{1820}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::T, UnitPosition::Init),
+                rec(WrittenUnit::A, UnitPosition::Medi),
+                rec(WrittenUnit::L, UnitPosition::Fina),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Aa, UnitPosition::Fina),
+            ],
+            &[
+                WrittenUnit::T,
+                WrittenUnit::A,
+                WrittenUnit::L,
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::Aa,
+            ],
+            &[
+                WrittenUnit::T,
+                WrittenUnit::A,
+                WrittenUnit::L,
+                WrittenUnit::Mvs,
+                WrittenUnit::Aa,
+            ],
+            "\u{1832}\u{1820}\u{182F}\u{180E}\u{1820}",
+        ),
+        // `A:fina` and `N:fina` after MVS keep their leading Zwj (`A:fina ≠ A:isol`, `N:fina ≠ N:isol`).
+        (
+            &[
+                rec(WrittenUnit::T, UnitPosition::Init),
+                rec(WrittenUnit::A, UnitPosition::Medi),
+                rec(WrittenUnit::L, UnitPosition::Fina),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::A, UnitPosition::Fina),
+            ],
+            &[
+                WrittenUnit::T,
+                WrittenUnit::A,
+                WrittenUnit::L,
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::A,
+            ],
+            &[
+                WrittenUnit::T,
+                WrittenUnit::A,
+                WrittenUnit::L,
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::A,
+            ],
+            "\u{1832}\u{1820}\u{182F}\u{180E}\u{200D}\u{1820}\u{180C}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::A, UnitPosition::Isol),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::N, UnitPosition::Fina),
+            ],
+            &[
+                WrittenUnit::A,
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::N,
+            ],
+            &[
+                WrittenUnit::A,
+                WrittenUnit::Aa,
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::N,
+            ],
+            "\u{1820}\u{180B}\u{180E}\u{200D}\u{1828}\u{180B}",
+        ),
+        // `N:medi` keeps both Zwjs; `B:medi, O:medi, G:fina` drops its redundant leading Zwj (`B:medi ≡ B:init`).
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::N, UnitPosition::Medi),
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::N,
+                WrittenUnit::Zwj,
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::N,
+                WrittenUnit::Zwj,
+            ],
+            "\u{180E}\u{200D}\u{1828}\u{180B}\u{200D}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::B, UnitPosition::Medi),
+                rec(WrittenUnit::O, UnitPosition::Medi),
+                rec(WrittenUnit::G, UnitPosition::Fina),
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Zwj,
+                WrittenUnit::B,
+                WrittenUnit::O,
+                WrittenUnit::G,
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::B,
+                WrittenUnit::O,
+                WrittenUnit::I,
+                WrittenUnit::Aa,
+            ],
+            "\u{180E}\u{182A}\u{1823}\u{182D}\u{180C}",
+        ),
+        // `Mvs:control` followed by `Nirugu:control` (alone or followed by letters).
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Nirugu, UnitPosition::Control),
+                rec(WrittenUnit::U, UnitPosition::Fina),
+            ],
+            &[WrittenUnit::Mvs, WrittenUnit::Nirugu, WrittenUnit::U],
+            &[WrittenUnit::Mvs, WrittenUnit::Nirugu, WrittenUnit::U],
+            "\u{180E}\u{180A}\u{1823}\u{180C}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::A, UnitPosition::Isol),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Nirugu, UnitPosition::Control),
+                rec(WrittenUnit::Aa, UnitPosition::Fina),
+            ],
+            &[
+                WrittenUnit::A,
+                WrittenUnit::Mvs,
+                WrittenUnit::Nirugu,
+                WrittenUnit::Aa,
+            ],
+            &[
+                WrittenUnit::A,
+                WrittenUnit::Aa,
+                WrittenUnit::Mvs,
+                WrittenUnit::Nirugu,
+                WrittenUnit::Aa,
+            ],
+            "\u{1820}\u{180B}\u{180E}\u{180A}\u{1820}\u{180B}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Nirugu, UnitPosition::Control),
+            ],
+            &[WrittenUnit::Mvs, WrittenUnit::Nirugu],
+            &[WrittenUnit::Mvs, WrittenUnit::Nirugu],
+            "\u{180E}\u{180A}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Nirugu, UnitPosition::Control),
+                rec(WrittenUnit::A, UnitPosition::Init),
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Nirugu,
+                WrittenUnit::Zwnj,
+                WrittenUnit::A,
+                WrittenUnit::Zwj,
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Nirugu,
+                WrittenUnit::Zwnj,
+                WrittenUnit::A,
+                WrittenUnit::Zwj,
+            ],
+            "\u{180E}\u{180A}\u{200C}\u{1820}\u{180B}\u{200D}",
+        ),
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Nirugu, UnitPosition::Control),
+                rec(WrittenUnit::Aa, UnitPosition::Isol),
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Nirugu,
+                WrittenUnit::Mvs,
+                WrittenUnit::Aa,
+            ],
+            &[
+                WrittenUnit::Mvs,
+                WrittenUnit::Nirugu,
+                WrittenUnit::Mvs,
+                WrittenUnit::Aa,
+            ],
+            "\u{180E}\u{180A}\u{180E}\u{1820}",
+        ),
+    ];
+
+    for &(records, plain_units, expected_canonical, expected_text) in cases {
+        let canonical = shaper.canonical_positioned_units(records).unwrap();
+        assert_eq!(canonical, expected_canonical, "canonical {records:?}");
+        assert_eq!(
+            canonical,
+            shaper.canonical_units(plain_units),
+            "canonical_units parity {records:?}"
+        );
+        let actual = positioned(&shaper, records).unwrap();
+        assert_eq!(
+            actual,
+            plain(&shaper, plain_units),
+            "plain parity {records:?}"
+        );
+        assert_eq!(actual, expected_text, "text {records:?}");
+        assert_eq!(
+            shaper.shape(&actual).unwrap(),
+            canonical,
+            "round-trip {records:?}"
+        );
+        assert_eq!(
+            shaper.normalize(&actual).unwrap(),
+            actual,
+            "idempotence {records:?}"
+        );
+    }
+
+    // Exhaustive sweep: every `(unit, position)` in the HUD inventory succeeds after `Mvs:control`
+    // (except `Aa:isol`, which is rejected with `RedundantChachlagMvs`) and after
+    // `[Mvs:control, Nirugu:control]` (including `Aa:isol`), with exact `canonical_positioned_units`
+    // / `normalize_written_units` / `shape` parity.
+    for (unit, pos) in shaper.positioned_written_units().unwrap() {
+        let up = match pos {
+            Position::Isol => UnitPosition::Isol,
+            Position::Init => UnitPosition::Init,
+            Position::Medi => UnitPosition::Medi,
+            Position::Fina => UnitPosition::Fina,
+        };
+        if !(unit == WrittenUnit::Aa && pos == Position::Isol) {
+            for records in [
+                vec![rec(WrittenUnit::Mvs, UnitPosition::Control), rec(unit, up)],
+                vec![
+                    rec(WrittenUnit::A, UnitPosition::Isol),
+                    rec(WrittenUnit::Mvs, UnitPosition::Control),
+                    rec(unit, up),
+                ],
+            ] {
+                let canonical = shaper.canonical_positioned_units(&records).unwrap();
+                let normalized = positioned(&shaper, &records).unwrap();
+                assert_eq!(shaper.shape(&normalized).unwrap(), canonical, "{records:?}");
+                assert_eq!(plain(&shaper, &canonical), normalized, "{records:?}");
+            }
+        }
+        let nirugu_records = [
+            rec(WrittenUnit::Mvs, UnitPosition::Control),
+            rec(WrittenUnit::Nirugu, UnitPosition::Control),
+            rec(unit, up),
+        ];
+        let canonical = shaper.canonical_positioned_units(&nirugu_records).unwrap();
+        let normalized = positioned(&shaper, &nirugu_records).unwrap();
+        assert_eq!(
+            shaper.shape(&normalized).unwrap(),
+            canonical,
+            "{nirugu_records:?}"
+        );
+        assert_eq!(plain(&shaper, &canonical), normalized, "{nirugu_records:?}");
     }
 }
 
@@ -1586,6 +1896,23 @@ fn test_canonical_positioned_units_public_api() {
             ],
             &[Nirugu, I],
         ),
+        // Explicit Mvs:control before medi / fina / Nirugu:control
+        (
+            &[rec(Mvs, UnitPosition::Control), rec(Aa, UnitPosition::Fina)],
+            &[Mvs, Aa],
+        ),
+        (
+            &[rec(Mvs, UnitPosition::Control), rec(N, UnitPosition::Medi)],
+            &[Mvs, Zwj, N, Zwj],
+        ),
+        (
+            &[
+                rec(Mvs, UnitPosition::Control),
+                rec(Nirugu, UnitPosition::Control),
+                rec(A, UnitPosition::Init),
+            ],
+            &[Mvs, Nirugu, Zwnj, A, Zwj],
+        ),
     ];
 
     for &(records, expected) in cases {
@@ -1678,8 +2005,16 @@ fn test_canonical_positioned_units_validation_precedence_matches_normalize() {
         ),
         (
             &[
+                rec(WrittenUnit::B, UnitPosition::Init),
                 rec(WrittenUnit::Mvs, UnitPosition::Control),
-                rec(WrittenUnit::N, UnitPosition::Medi),
+            ],
+            Error::ChainPositionMismatch,
+        ),
+        (
+            &[
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::Mvs, UnitPosition::Control),
+                rec(WrittenUnit::I, UnitPosition::Isol),
             ],
             Error::ChainPositionMismatch,
         ),

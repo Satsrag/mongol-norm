@@ -99,7 +99,7 @@ records and between `Nirugu` and a non-joining letter edge (`fina`/`isol` before
 `Nirugu`, or `init`/`isol` after `Nirugu`, emitting U+200C where needed after
 canonical control reduction), and inserts an implicit leading `Mvs` before every
 `Aa:isol` (chachlag) record. An explicit `Mvs:control` directly before `Aa:isol`, at the
-end of the sequence, or followed by `control`, `medi`, or `fina` is rejected.
+end of the sequence, or directly followed by another `Mvs:control` is rejected.
 Borrowed forms with a bare candidate remain bare: a lone `init`
 record whose bare letter reads back as that record — every consonant, whose isolated
 form borrows the initial unit — encodes without ZWJ. A lone `init` record whose bare
