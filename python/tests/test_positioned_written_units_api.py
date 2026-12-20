@@ -112,6 +112,23 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                 ],
                 "positioned_units[2] has redundant 'Mvs' before 'Aa:isol'",
             ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "N", "position": "medi"},
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Aa", "position": "isol"},
+                ],
+                "positioned_units[2] has redundant 'Mvs' before 'Aa:isol'",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                    {"unit": "Mvs", "position": "control"},
+                ],
+                "positioned written-unit sequence has no canonical MNG encoding in the supplied context",
+            ),
         ):
             with self.subTest(records=records):
                 with self.assertRaises(ValueError) as raised:
@@ -427,14 +444,28 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     self.shaper.normalize_written_units(plain),
                 )
 
-    def test_long_invalid_chain_fails_closed_without_recursion_error(self):
-        invalid = [
+    def test_long_chains_stay_iterative_and_invalid_ones_fail_closed(self):
+        mvs_medi_chain = [
             {"unit": "Mvs", "position": "control"},
             *(
                 {"unit": "A", "position": "medi"}
                 for _index in range(998)
             ),
             {"unit": "A", "position": "fina"},
+        ]
+        self.assertEqual(
+            self.shaper.normalize_positioned_written_units(mvs_medi_chain),
+            self.shaper.normalize_written_units(["Mvs", "Zwj"] + ["A"] * 999),
+        )
+
+        invalid = [
+            {"unit": "A", "position": "init"},
+            *(
+                {"unit": "A", "position": "medi"}
+                for _index in range(998)
+            ),
+            {"unit": "A", "position": "fina"},
+            {"unit": "Mvs", "position": "control"},
         ]
         with self.assertRaisesRegex(
             ValueError,
@@ -737,29 +768,12 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
             ],
             [
                 {"unit": "Mvs", "position": "control"},
-                {"unit": "Aa", "position": "fina"},
-            ],
-            [
-                {"unit": "T", "position": "init"},
-                {"unit": "A", "position": "medi"},
-                {"unit": "L", "position": "fina"},
-                {"unit": "Mvs", "position": "control"},
-                {"unit": "Aa", "position": "fina"},
-            ],
-            [
-                {"unit": "Mvs", "position": "control"},
-                {"unit": "N", "position": "medi"},
-            ],
-            [
-                {"unit": "Mvs", "position": "control"},
-                {"unit": "B", "position": "medi"},
-                {"unit": "O", "position": "medi"},
-                {"unit": "G", "position": "fina"},
-            ],
-            [
-                {"unit": "Mvs", "position": "control"},
                 {"unit": "Nirugu", "position": "control"},
-                {"unit": "U", "position": "fina"},
+                {"unit": "Mvs", "position": "control"},
+            ],
+            [
+                {"unit": "Mvs", "position": "control"},
+                {"unit": "Mvs", "position": "control"},
             ],
             [
                 {"unit": "Mvs", "position": "control"},
@@ -773,6 +787,133 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     "no canonical MNG encoding in the supplied context",
                 ):
                     self.shaper.normalize_positioned_written_units(positioned)
+
+    def test_explicit_mvs_before_medi_fina_and_nirugu(self):
+        cases = [
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Aa", "position": "fina"},
+                ],
+                ["Mvs", "Zwj", "Aa"],
+                ["Mvs", "Aa"],
+                "\u180e\u1820",
+            ),
+            (
+                [
+                    {"unit": "T", "position": "init"},
+                    {"unit": "A", "position": "medi"},
+                    {"unit": "L", "position": "fina"},
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Aa", "position": "fina"},
+                ],
+                ["T", "A", "L", "Mvs", "Zwj", "Aa"],
+                ["T", "A", "L", "Mvs", "Aa"],
+                "\u1832\u1820\u182f\u180e\u1820",
+            ),
+            (
+                [
+                    {"unit": "T", "position": "init"},
+                    {"unit": "A", "position": "medi"},
+                    {"unit": "L", "position": "fina"},
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "A", "position": "fina"},
+                ],
+                ["T", "A", "L", "Mvs", "Zwj", "A"],
+                ["T", "A", "L", "Mvs", "Zwj", "A"],
+                "\u1832\u1820\u182f\u180e\u200d\u1820\u180c",
+            ),
+            (
+                [
+                    {"unit": "A", "position": "isol"},
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "N", "position": "fina"},
+                ],
+                ["A", "Mvs", "Zwj", "N"],
+                ["A", "Aa", "Mvs", "Zwj", "N"],
+                "\u1820\u180b\u180e\u200d\u1828\u180b",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "N", "position": "medi"},
+                ],
+                ["Mvs", "Zwj", "N", "Zwj"],
+                ["Mvs", "Zwj", "N", "Zwj"],
+                "\u180e\u200d\u1828\u180b\u200d",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "B", "position": "medi"},
+                    {"unit": "O", "position": "medi"},
+                    {"unit": "G", "position": "fina"},
+                ],
+                ["Mvs", "Zwj", "B", "O", "G"],
+                ["Mvs", "B", "O", "I", "Aa"],
+                "\u180e\u182a\u1823\u182d\u180c",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                    {"unit": "U", "position": "fina"},
+                ],
+                ["Mvs", "Nirugu", "U"],
+                ["Mvs", "Nirugu", "U"],
+                "\u180e\u180a\u1823\u180c",
+            ),
+            (
+                [
+                    {"unit": "A", "position": "isol"},
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                    {"unit": "Aa", "position": "fina"},
+                ],
+                ["A", "Mvs", "Nirugu", "Aa"],
+                ["A", "Aa", "Mvs", "Nirugu", "Aa"],
+                "\u1820\u180b\u180e\u180a\u1820\u180b",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                ],
+                ["Mvs", "Nirugu"],
+                ["Mvs", "Nirugu"],
+                "\u180e\u180a",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                    {"unit": "A", "position": "init"},
+                ],
+                ["Mvs", "Nirugu", "Zwnj", "A", "Zwj"],
+                ["Mvs", "Nirugu", "Zwnj", "A", "Zwj"],
+                "\u180e\u180a\u200c\u1820\u180b\u200d",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                    {"unit": "Aa", "position": "isol"},
+                ],
+                ["Mvs", "Nirugu", "Mvs", "Aa"],
+                ["Mvs", "Nirugu", "Mvs", "Aa"],
+                "\u180e\u180a\u180e\u1820",
+            ),
+        ]
+        for positioned, plain, expected_canonical, expected_text in cases:
+            with self.subTest(positioned=positioned):
+                canonical = self.shaper.canonical_positioned_units(positioned)
+                self.assertEqual(canonical, expected_canonical)
+                self.assertEqual(canonical, self.shaper.canonical_units(plain))
+                actual = self.shaper.normalize_positioned_written_units(positioned)
+                self.assertEqual(actual, self.shaper.normalize_written_units(plain))
+                self.assertEqual(actual, expected_text)
+                self.assertEqual(self.shaper.shape(actual), canonical)
+                self.assertEqual(self.shaper.normalize(actual), actual)
 
     def test_synthesizes_zwnj_across_nirugu_boundaries(self):
         cases = [
@@ -1098,6 +1239,28 @@ class TestCanonicalPositionedUnitsApi(unittest.TestCase):
                 ],
                 ["Nirugu", "I"],
             ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Aa", "position": "fina"},
+                ],
+                ["Mvs", "Aa"],
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "N", "position": "medi"},
+                ],
+                ["Mvs", "Zwj", "N", "Zwj"],
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Nirugu", "position": "control"},
+                    {"unit": "A", "position": "init"},
+                ],
+                ["Mvs", "Nirugu", "Zwnj", "A", "Zwj"],
+            ),
         ]
         for records, expected in cases:
             with self.subTest(records=records):
@@ -1152,6 +1315,23 @@ class TestCanonicalPositionedUnitsApi(unittest.TestCase):
             ),
             (
                 [{"unit": "Mvs", "position": "control"}],
+                ValueError,
+                "no canonical MNG encoding in the supplied context",
+            ),
+            (
+                [
+                    {"unit": "B", "position": "init"},
+                    {"unit": "Mvs", "position": "control"},
+                ],
+                ValueError,
+                "no canonical MNG encoding in the supplied context",
+            ),
+            (
+                [
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "Mvs", "position": "control"},
+                    {"unit": "I", "position": "isol"},
+                ],
                 ValueError,
                 "no canonical MNG encoding in the supplied context",
             ),

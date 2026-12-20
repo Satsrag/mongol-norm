@@ -430,8 +430,8 @@ class MongolianShaper:
         with an implicit ZWNJ, which is kept only where needed. Every ``Aa:isol``
         record (chachlag) receives an
         implicit leading ``Mvs``; an explicit ``Mvs:control`` directly before
-        ``Aa:isol``, at the end of the sequence, or followed by ``control``/
-        ``medi``/``fina`` is rejected. A single ``init`` record is encoded without ZWJ
+        ``Aa:isol``, at the end of the sequence, or directly followed by another
+        ``Mvs:control`` is rejected. A single ``init`` record is encoded without ZWJ
         when its bare letter reads back as that record (every consonant); ``A:init``,
         ``I:init`` and ``O:init``, whose bare letter would read back as another
         record, receive a trailing ZWJ. Single
@@ -446,7 +446,7 @@ class MongolianShaper:
         ``Nirugu``与相邻非连写字母边界（``fina``/``isol``后接``Nirugu``，或
         ``Nirugu``后接``init``/``isol``）自动补ZWNJ（并由规范化规则省去冗余ZWNJ）；
         ``Aa:isol``（chachlag）前自动补隐式
-        ``Mvs``，显式``Mvs:control``若后接``Aa:isol``、``control``/``medi``/``fina``
+        ``Mvs``，显式``Mvs:control``若后接``Aa:isol``、连续后接另一个``Mvs:control``
         或位于序列末尾则被拒绝。单个``init``在裸字母能读回
         同一record时不补ZWJ（所有辅音）；``A:init``、``I:init``、``O:init``裸写会读回
         成别的record，在末尾补ZWJ。单个``medi``和``fina``补足其位置所需的连接

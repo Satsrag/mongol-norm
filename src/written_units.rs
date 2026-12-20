@@ -121,7 +121,7 @@ impl Shaper {
     /// needed. Every `Aa:isol` record (chachlag) automatically receives an implicit
     /// leading `Mvs`; an explicit `Mvs:control` directly before `Aa:isol` is rejected with
     /// [`Error::RedundantChachlagMvs`], and an explicit `Mvs:control` at the end of `records` or
-    /// followed by `control` / `medi` / `fina` is rejected with [`Error::ChainPositionMismatch`].
+    /// directly followed by another `Mvs:control` is rejected with [`Error::ChainPositionMismatch`].
     /// `Mvs` and `Nirugu` require `Control`; explicit `Zwj` and `Zwnj` are rejected; at most
     /// [`MAX_POSITIONED_RECORDS`] records.
     ///
@@ -137,7 +137,7 @@ impl Shaper {
     /// 4. per record, the control/inventory check (`Mvs` and `Nirugu` need `Control`;
     ///    every other `(unit, position)` must be in the HUD inventory), reporting the first offender;
     /// 5. per explicit `Mvs:control`, its right-hand record (`Aa:isol` raises
-    ///    [`Error::RedundantChachlagMvs`]; end-of-sequence or `control` / `medi` / `fina` raises
+    ///    [`Error::RedundantChachlagMvs`]; end-of-sequence or another `Mvs:control` raises
     ///    [`Error::ChainPositionMismatch`]), reporting the first offender;
     /// 6. delegation to [`Shaper::normalize_written_units`].
     ///
@@ -165,8 +165,8 @@ impl Shaper {
     ///
     /// - every `Aa:isol` record (chachlag) receives an implicit leading `Mvs`, while an explicit
     ///   `Mvs:control` directly before `Aa:isol` raises [`Error::RedundantChachlagMvs`] and an
-    ///   explicit `Mvs:control` at the end of `records` or followed by `control` / `medi` /
-    ///   `fina` raises [`Error::ChainPositionMismatch`];
+    ///   explicit `Mvs:control` at the end of `records` or directly followed by another
+    ///   `Mvs:control` raises [`Error::ChainPositionMismatch`];
     /// - adjacent letter records whose positions mark a sub-chain boundary (after `fina` / `isol`
     ///   or a lone `init`, or before a new `init` / `isol`), as well as a `Nirugu` beside a
     ///   non-joining letter edge (after `fina` / `isol`, or before `init` / `isol`), receive an
@@ -259,15 +259,12 @@ impl Shaper {
                     unit: WrittenUnit::Aa,
                     position: UnitPosition::Isol,
                 }) => return Err(Error::RedundantChachlagMvs { index }),
-                Some(PositionedWrittenUnit {
-                    position: UnitPosition::Init | UnitPosition::Isol,
-                    ..
-                }) => {}
                 None
                 | Some(PositionedWrittenUnit {
-                    position: UnitPosition::Control | UnitPosition::Medi | UnitPosition::Fina,
+                    unit: WrittenUnit::Mvs,
                     ..
                 }) => return Err(Error::ChainPositionMismatch),
+                Some(_) => {}
             }
         }
 

@@ -80,7 +80,7 @@ pub enum Error {
         index: usize,
     },
     /// `canonical_positioned_units` / `normalize_positioned_written_units`: an explicit `Mvs` is at the end of the sequence or
-    /// is followed by `control` / `medi` / `fina` instead of an `init` / `isol` suffix head.
+    /// is directly followed by another `Mvs`.
     ChainPositionMismatch,
     /// `canonical_positioned_units` / `normalize_positioned_written_units`: more than the maximum number of records.
     TooManyRecords {
