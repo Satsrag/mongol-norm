@@ -60,6 +60,18 @@ fn shapes_like_the_rule_engine_on_the_readme_words() {
 }
 
 #[test]
+fn font_bytes_matches_bundled_hudum_otf_and_parses() {
+    const BYTES: &[u8] = FontShaper::font_bytes();
+    assert!(!BYTES.is_empty());
+    assert!(BYTES.starts_with(b"OTTO"));
+    let on_disk = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/hudum.otf")).unwrap();
+    assert_eq!(BYTES.len(), on_disk.len());
+    assert_eq!(BYTES, on_disk.as_slice());
+    let parsed = harfrust::Font::new(BYTES, 0).expect("FontShaper::font_bytes() parses cleanly");
+    assert!(parsed.num_glyphs() > 0);
+}
+
+#[test]
 fn non_mongolian_characters_are_rejected_with_their_index() {
     let font = FontShaper::new();
     assert_eq!(

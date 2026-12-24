@@ -20,7 +20,7 @@ use crate::{Error, Position, WrittenUnit};
 
 /// The bundled shaping font: mongfontbuilder's Hudum font without its outlines (GSUB, GDEF,
 /// cmap and the sfnt skeleton). `fonts/mongfontbuilder.json` names the commit it was built at.
-static FONT_DATA: &[u8] = include_bytes!("../fonts/hudum.otf");
+const FONT_DATA: &[u8] = include_bytes!("../fonts/hudum.otf");
 
 /// The parsed font, shared by every `FontShaper`: read-fonts caches the layout tables on it.
 static FONT: OnceLock<Font> = OnceLock::new();
@@ -234,6 +234,12 @@ impl FontShaper {
         FontShaper { language, plan }
     }
 
+    /// Raw SFNT bytes of the bundled outline-stripped `hudum.otf` shaping font
+    /// (`fonts/hudum.otf`, pinned by `fonts/mongfontbuilder.json`).
+    pub const fn font_bytes() -> &'static [u8] {
+        FONT_DATA
+    }
+
     /// Shape `text` into its written-unit sequence, on the same contract as
     /// [`Shaper::shape`](crate::Shaper::shape): single-pass duplicate expansion (`expand`, E1–E9)
     /// followed by control canonicalization (consecutive identical `Zwj`/`Zwnj`/`Mvs` runs merged,
@@ -370,6 +376,17 @@ mod tests {
     fn the_table_covers_the_font() {
         assert_eq!(font().num_glyphs() as usize, GLYPH_COUNT);
         assert_eq!(GLYPHS.len(), GLYPH_COUNT);
+    }
+
+    #[test]
+    fn font_bytes_exposes_bundled_hudum_sfnt() {
+        const BYTES: &[u8] = FontShaper::font_bytes();
+        assert!(!BYTES.is_empty());
+        assert!(BYTES.starts_with(b"OTTO"));
+        let disk = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/hudum.otf")).unwrap();
+        assert_eq!(BYTES.len(), disk.len());
+        let parsed = Font::new(BYTES, 0).expect("bundled hudum.otf parses cleanly");
+        assert_eq!(parsed.num_glyphs() as usize, GLYPH_COUNT);
     }
 
     #[test]
