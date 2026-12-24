@@ -402,3 +402,175 @@ fn boundary_words_shape_alike() {
     );
     eprintln!("\n{} boundary words shape alike.", words.len());
 }
+
+fn assert_diagnose_agrees(font: &FontShaper, engine: &Shaper, word: &str) -> Result<(), String> {
+    let a = font.diagnose(word);
+    let b = engine.diagnose(word);
+    if let Ok(ref diags) = a {
+        for pair in diags.windows(2) {
+            if pair[0].index >= pair[1].index {
+                return Err(format!(
+                    "{}: font diagnostics not strictly ascending: {diags:?}",
+                    hex(word)
+                ));
+            }
+        }
+    }
+    if a != b {
+        return Err(format!("{}: font {a:?}, engine {b:?}", hex(word)));
+    }
+    Ok(())
+}
+
+#[test]
+fn diagnose_matches_font_on_all_fixtures_and_suites() {
+    let font = FontShaper::new();
+    let engine = Shaper::new(Locale::Mng);
+
+    let mut words = all_corpus_words();
+    words.extend(golden_words());
+    for suite in ["core-hudum", "eac-hudum"] {
+        for (_, row, _) in common::load_tsv(&format!("data/mongfontbuilder/{suite}.tsv")) {
+            for part in row.split("space") {
+                let part = part.trim();
+                if !part.is_empty() {
+                    words.push(mgl(part));
+                }
+            }
+        }
+    }
+    for &(aliases, _) in WATCHED {
+        words.push(mgl(aliases));
+    }
+    words.sort();
+    words.dedup();
+    assert!(
+        words.len() > 3300,
+        "diagnostic fixture set shrank to {} words",
+        words.len()
+    );
+
+    let mut wrong = Vec::new();
+    for word in &words {
+        if let Err(diff) = assert_diagnose_agrees(&font, &engine, word) {
+            wrong.push(diff);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} fixture/suite words disagree on diagnose():\n{}",
+        wrong.len(),
+        words.len(),
+        wrong
+            .iter()
+            .take(30)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    eprintln!("\n{} fixture/suite words diagnose alike.", words.len());
+}
+
+#[test]
+fn diagnose_matches_font_on_all_boundary_words() {
+    let font = FontShaper::new();
+    let engine = Shaper::new(Locale::Mng);
+    let words = boundary_words();
+    assert!(words.len() > 17_500);
+
+    let mut wrong = Vec::new();
+    for aliases in &words {
+        let word = mgl(aliases);
+        if let Err(diff) = assert_diagnose_agrees(&font, &engine, &word) {
+            wrong.push(format!("{aliases} ({diff})"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} boundary words disagree on diagnose():\n{}",
+        wrong.len(),
+        words.len(),
+        wrong
+            .iter()
+            .take(30)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    eprintln!("\n{} boundary words diagnose alike.", words.len());
+}
+
+#[test]
+fn diagnose_matches_font_on_random_strings() {
+    let font = FontShaper::new();
+    let engine = Shaper::new(Locale::Mng);
+
+    // Every Hudum letter, all 8 controls, plus representative unsupported Mongolian-block chars
+    // spanning every Unicode Joining_Type (Non_Joining unassigned/sign, Transparent Mn, Dual_Joining).
+    let mut alphabet: Vec<char> = (0x1820..=0x1842).filter_map(char::from_u32).collect();
+    alphabet.extend([
+        '\u{180B}', '\u{180C}', '\u{180D}', '\u{180F}', '\u{180E}', '\u{202F}', '\u{180A}',
+        '\u{200D}', '\u{200C}', '\u{181A}', '\u{1843}', '\u{185D}', '\u{1878}', '\u{1880}',
+        '\u{1885}', '\u{1887}', '\u{18A9}',
+    ]);
+
+    let mut state: u64 = 0x517C_C1B7_2722_0A95;
+    let mut next_below = |n: usize| -> usize {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % n as u64) as usize
+    };
+
+    let mut wrong = Vec::new();
+    const SAMPLES: usize = 100_000;
+    for _ in 0..SAMPLES {
+        let len = 1 + next_below(10);
+        let word: String = (0..len)
+            .map(|_| alphabet[next_below(alphabet.len())])
+            .collect();
+        if let Err(diff) = assert_diagnose_agrees(&font, &engine, &word) {
+            wrong.push(diff);
+            if wrong.len() >= 30 {
+                break;
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} uniform random strings disagree on diagnose():\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+
+    // Control- and particle-heavy alphabet to densely exercise Lookups 45/46/67/68/80/81
+    // (MVS/NNBSP + ZWNJ/ZWJ/nirugu + chachlag/particle letters + FVS + unsupported chars).
+    const FOCUSED: &[char] = &[
+        '\u{1820}', '\u{1821}', '\u{1822}', '\u{1824}', '\u{1826}', '\u{1828}', '\u{1833}',
+        '\u{1836}', '\u{180B}', '\u{180C}', '\u{180D}', '\u{180F}', '\u{180E}', '\u{202F}',
+        '\u{180A}', '\u{200D}', '\u{200C}', '\u{181A}', '\u{1843}', '\u{1885}',
+    ];
+    const FOCUSED_SAMPLES: usize = 25_000;
+    for _ in 0..FOCUSED_SAMPLES {
+        let len = 1 + next_below(10);
+        let word: String = (0..len)
+            .map(|_| FOCUSED[next_below(FOCUSED.len())])
+            .collect();
+        if let Err(diff) = assert_diagnose_agrees(&font, &engine, &word) {
+            wrong.push(diff);
+            if wrong.len() >= 30 {
+                break;
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} focused control-heavy strings disagree on diagnose():\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    eprintln!(
+        "\n{} uniform + {} focused random strings diagnose alike.",
+        SAMPLES, FOCUSED_SAMPLES
+    );
+}

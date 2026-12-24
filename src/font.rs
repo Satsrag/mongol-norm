@@ -16,7 +16,7 @@ use harfrust::{
 use crate::generated::font_hudum::GLYPHS;
 use crate::shaper::canonical_units;
 use crate::unicode::check_word_chars;
-use crate::{Error, Position, WrittenUnit};
+use crate::{Diagnostic, DiagnosticKind, Error, Position, WrittenUnit};
 
 /// The bundled shaping font: mongfontbuilder's Hudum font without its outlines (GSUB, GDEF,
 /// cmap and the sfnt skeleton). `fonts/mongfontbuilder.json` names the commit it was built at.
@@ -74,16 +74,23 @@ pub(crate) struct Glyph {
     pub(crate) letters: u8,
     pub(crate) form: Option<Position>,
     pub(crate) joining: Option<Position>,
+    /// Visible error / placeholder box category drawn by this glyph, if any.
+    pub(crate) diagnostic: Option<DiagnosticKind>,
 }
 
 impl Glyph {
-    const fn control(kind: Kind, units: &'static [WrittenUnit]) -> Glyph {
+    const fn control(
+        kind: Kind,
+        units: &'static [WrittenUnit],
+        diagnostic: Option<DiagnosticKind>,
+    ) -> Glyph {
         Glyph {
             kind,
             units,
             letters: 0,
             form: None,
             joining: None,
+            diagnostic,
         }
     }
 
@@ -99,31 +106,48 @@ impl Glyph {
             letters,
             form: Some(form),
             joining: Some(joining),
+            diagnostic: None,
         }
     }
 
     pub(crate) const fn mvs() -> Glyph {
-        Glyph::control(Kind::Mvs, &[WrittenUnit::Mvs])
+        Glyph::control(Kind::Mvs, &[WrittenUnit::Mvs], None)
+    }
+
+    pub(crate) const fn invalid_mvs() -> Glyph {
+        Glyph::control(
+            Kind::Mvs,
+            &[WrittenUnit::Mvs],
+            Some(DiagnosticKind::InvalidMvs),
+        )
     }
 
     pub(crate) const fn nirugu() -> Glyph {
-        Glyph::control(Kind::Nirugu, &[WrittenUnit::Nirugu])
+        Glyph::control(Kind::Nirugu, &[WrittenUnit::Nirugu], None)
     }
 
     pub(crate) const fn zwj() -> Glyph {
-        Glyph::control(Kind::Zwj, &[WrittenUnit::Zwj])
+        Glyph::control(Kind::Zwj, &[WrittenUnit::Zwj], None)
     }
 
     pub(crate) const fn zwnj() -> Glyph {
-        Glyph::control(Kind::Zwnj, &[WrittenUnit::Zwnj])
+        Glyph::control(Kind::Zwnj, &[WrittenUnit::Zwnj], None)
     }
 
     pub(crate) const fn silent() -> Glyph {
-        Glyph::control(Kind::Silent, &[])
+        Glyph::control(Kind::Silent, &[], None)
+    }
+
+    pub(crate) const fn invalid_fvs() -> Glyph {
+        Glyph::control(Kind::Silent, &[], Some(DiagnosticKind::InvalidFvs))
     }
 
     pub(crate) const fn unsupported() -> Glyph {
-        Glyph::control(Kind::Unsupported, &[])
+        Glyph::control(
+            Kind::Unsupported,
+            &[],
+            Some(DiagnosticKind::UnsupportedChar),
+        )
     }
 }
 
@@ -286,13 +310,40 @@ impl FontShaper {
         self.run(text)
     }
 
-    fn run(&self, text: &str) -> Result<Vec<ShapedGlyph>, Error> {
+    /// Diagnose UTN #57 (GB/T 25914—2023) input issues using the bundled authoritative
+    /// `mongfontbuilder` Hudum font (`fonts/hudum.otf`), on the same contract as
+    /// [`Shaper::diagnose`](crate::Shaper::diagnose).
+    ///
+    /// Rejects characters outside [`is_mongolian_word_char`](crate::is_mongolian_word_char) with
+    /// [`Error::NonMongolianChar`]. Unlike [`FontShaper::shape`], characters of the Mongolian
+    /// block the font has no glyph for (drawn as `.notdef`) are reported as
+    /// [`DiagnosticKind::UnsupportedChar`] rather than returning [`Error::UnsupportedChar`], so
+    /// every visible error box (`fvs1`–`fvs4`, `mvs`, `nnbsp`, `.notdef`) in `text` is returned
+    /// in ascending `char` index order.
+    pub fn diagnose(&self, text: &str) -> Result<Vec<Diagnostic>, Error> {
         check_word_chars(text)?;
+        if text.is_empty() {
+            return Ok(Vec::new());
+        }
         let chars: Vec<char> = text.chars().collect();
+        let buffer = self.shape_buffer(&chars);
+        let mut diagnostics = Vec::new();
+        for info in buffer.glyph_infos() {
+            let id = info.glyph_id as usize;
+            let glyph = GLYPHS.get(id).copied().unwrap_or(Glyph::unsupported());
+            if let Some(kind) = glyph.diagnostic {
+                let index = info.cluster as usize;
+                diagnostics.push(Diagnostic::new(index, chars[index], kind));
+            }
+        }
+        Ok(diagnostics)
+    }
 
+    fn shape_buffer(&self, chars: &[char]) -> Buffer {
         let mut buffer = Buffer::new();
         // One cluster per character, never merged: the cluster of a glyph is the index of the
-        // character it comes from, which is what tells a skipped ZWJ from one after a ligature.
+        // character it comes from, which is what tells a skipped ZWJ from one after a ligature
+        // and maps every error glyph back to its exact `char` index.
         buffer.set_cluster_level(ClusterLevel::Characters);
         for (index, &ch) in chars.iter().enumerate() {
             buffer.push(ch as u32, index as u32);
@@ -309,6 +360,13 @@ impl FontShaper {
             ShapeOptions::new().plan(Some(&self.plan)),
         )
         .expect("the plan was built for this direction and script");
+        buffer
+    }
+
+    fn run(&self, text: &str) -> Result<Vec<ShapedGlyph>, Error> {
+        check_word_chars(text)?;
+        let chars: Vec<char> = text.chars().collect();
+        let buffer = self.shape_buffer(&chars);
 
         let mut out = Vec::with_capacity(buffer.len());
         // The letters of the last letter glyph: a ZWJ whose character lies strictly inside

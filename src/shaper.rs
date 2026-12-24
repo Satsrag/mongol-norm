@@ -258,6 +258,11 @@ impl Shaper {
         self.particles.get(key).copied()
     }
 
+    /// Does this locale define a variant for `(cp, position, Some(fvs))`?
+    pub(crate) fn has_variant(&self, cp: u32, position: Position, fvs: Fvs) -> bool {
+        self.variants.contains_key(&(cp, position, Some(fvs)))
+    }
+
     /// Python `_get_condition_fvs`: the FVS of the first variant (in table order) at `position`
     /// whose conditions include `condition`.
     ///

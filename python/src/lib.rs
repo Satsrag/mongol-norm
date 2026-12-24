@@ -24,6 +24,7 @@ pyo3::create_exception!(
 );
 
 type Names = Vec<&'static str>;
+type DiagnosticTuple = (usize, u32, &'static str);
 type Detail = (
     u32,
     Option<&'static str>,
@@ -151,6 +152,19 @@ impl PyShaper {
         self.inner
             .shape_detailed_raw(text)
             .map(detail_tuples)
+            .map_err(to_py)
+    }
+
+    /// One `(index, cp, kind)` tuple per UTN #57 input diagnostic, in ascending `index` order.
+    fn diagnose(&self, text: &str) -> PyResult<Vec<DiagnosticTuple>> {
+        self.inner
+            .diagnose(text)
+            .map(|diagnostics| {
+                diagnostics
+                    .into_iter()
+                    .map(|d| (d.index, u32::from(d.ch), d.kind.as_str()))
+                    .collect()
+            })
             .map_err(to_py)
     }
 

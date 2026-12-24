@@ -83,7 +83,9 @@ never merging, followed by control canonicalization). `same_shape` reports wheth
 render identically. `normalize` maps a single word to one canonical Unicode string per shape
 (`mng-canonical/6`); `normalize_text` does the same for free-form text, normalizing Mongolian words
 and leaving everything else unchanged. `shape_detailed` returns a per-token breakdown whose
-`written` units align exactly with `shape`.
+`written` units align exactly with `shape`. `diagnose` reports UTN #57 input issues (invalid or
+duplicate FVS, unconsumed MVS/NNBSP, and unsupported non-Hudum/unassigned Mongolian-block
+characters) matching the visible error boxes of `hudum.otf`.
 
 > [!WARNING]
 > **Beta.** `normalize` output is a unified encoding by **glyph shape**, **not standard spelling**,
@@ -106,6 +108,7 @@ fn main() -> Result<(), Error> {
     shaper.same_shape("ᠰᠠᠢᠨ", "ᠰᠡᠢᠨ")?;            // → true
     shaper.normalize("ᠰᠡᠢᠨ")?;                     // → "ᠰᠠᠢ᠍ᠢ᠍ᠠ᠌"
     shaper.normalize_text("Hello ᠰᠡᠢᠨ world")?;     // → "Hello ᠰᠠᠢ᠍ᠢ᠍ᠠ᠌ world"
+    shaper.diagnose("ᠰᠠᠢᠨ")?;                      // → [] (clean UTN #57 word)
     Ok(())
 }
 ```
@@ -275,7 +278,8 @@ pip install mongol-norm
 即可见词形的指纹（先一次性按单向 1→2 展开统一全部 9 条同形规则、零合并，再做控制符规范化）。`same_shape`
 判断两种编码渲染结果是否相同。`normalize` 把单个词映射成同一 shape 对应的一个规范 Unicode 字符串（`mng-canonical/6`）；`normalize_text`
 用于自由文本，只规范化其中的蒙古文词，其余原样保留。`shape_detailed` 返回逐 token 整形明细，其 `written`
-字段与 `shape` 严格对齐。
+字段与 `shape` 严格对齐。`diagnose` 诊断单词中的 UTN #57 输入问题（无效/重复/错位 FVS、未消费的
+MVS/NNBSP，以及非回鹘式或未分配的蒙古文区块字符），结果与 `hudum.otf` 渲染的可见错误框严格一致。
 
 > [!WARNING]
 > **Beta 提醒：** `normalize` 输出的是**按字形统一的编码**，**不是标准拼写**，后续版本可能变化。建议保留原文；保存规范化键时，同时记录 `canonical_version()`，版本变化后重建。
@@ -296,6 +300,7 @@ fn main() -> Result<(), Error> {
     shaper.same_shape("ᠰᠠᠢᠨ", "ᠰᠡᠢᠨ")?;            // → true
     shaper.normalize("ᠰᠡᠢᠨ")?;                     // → "ᠰᠠᠢ᠍ᠢ᠍ᠠ᠌"
     shaper.normalize_text("Hello ᠰᠡᠢᠨ world")?;     // → "Hello ᠰᠠᠢ᠍ᠢ᠍ᠠ᠌ world"
+    shaper.diagnose("ᠰᠠᠢᠨ")?;                      // → []（合规 UTN #57 词）
     Ok(())
 }
 ```

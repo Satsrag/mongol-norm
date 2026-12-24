@@ -133,6 +133,10 @@ def render_table(names, pin):
             expr = "Glyph::letters(&[{}], {}, {}, {})".format(
                 units, glyph.letters, position(glyph.form), position(glyph.joining)
             )
+        elif glyph.diagnostic == "invalid_mvs":
+            expr = "Glyph::invalid_mvs()"
+        elif glyph.diagnostic == "invalid_fvs":
+            expr = "Glyph::invalid_fvs()"
         else:
             expr = "Glyph::{}()".format(glyph.kind)
         glyphs.append((expr, name))
