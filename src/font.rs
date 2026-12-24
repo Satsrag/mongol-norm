@@ -258,6 +258,12 @@ impl FontShaper {
         FontShaper { language, plan }
     }
 
+    /// Raw SFNT bytes of the bundled outline-stripped `hudum.otf` shaping font
+    /// (`fonts/hudum.otf`, pinned by `fonts/mongfontbuilder.json`).
+    pub const fn font_bytes() -> &'static [u8] {
+        FONT_DATA
+    }
+
     /// Shape `text` into its written-unit sequence, on the same contract as
     /// [`Shaper::shape`](crate::Shaper::shape): single-pass duplicate expansion (`expand`, E1–E9)
     /// followed by control canonicalization (consecutive identical `Zwj`/`Zwnj`/`Mvs` runs merged,
@@ -423,6 +429,15 @@ fn span_end(chars: &[char], start: usize, letters: u8) -> usize {
 mod tests {
     use super::*;
     use crate::generated::font_hudum::GLYPH_COUNT;
+
+    #[test]
+    fn font_bytes_exposes_valid_bundled_otf() {
+        let bytes = FontShaper::font_bytes();
+        assert!(!bytes.is_empty());
+        assert!(bytes.starts_with(b"OTTO"));
+        let parsed = Font::new(bytes, 0).expect("bundled hudum.otf parses with harfrust");
+        assert_eq!(parsed.num_glyphs() as usize, GLYPH_COUNT);
+    }
 
     #[test]
     fn the_table_covers_the_font() {
