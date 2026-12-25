@@ -234,15 +234,24 @@ fn mvs_uniform_no_mvs_dependency() {
     );
 }
 
-/// Rule 1: shape ['I'] at iso → `i+fvs1` (not bare `j`).
+/// Rule 1: shape ['I'] at iso (`j+fvs1`, `i+fvs1`) → `i+fvs1`; bare isolated `j` borrows
+/// `I:init` (`u1835.I.init._isol`) and normalizes to `i+fvs1+zwj`.
 #[test]
 fn i_iso_always_i_fvs1() {
     let shaper = shaper();
     let expected = "\u{1822}\u{180B}";
-    for aliases in ["j", "i fvs1"] {
+    for aliases in ["j fvs1", "i fvs1"] {
         assert_eq!(
             shaper.normalize(&mgl(aliases)).unwrap(),
             expected,
+            "input {aliases}"
+        );
+    }
+    let expected_init = "\u{1822}\u{180B}\u{200D}";
+    for aliases in ["j", "y fvs1"] {
+        assert_eq!(
+            shaper.normalize(&mgl(aliases)).unwrap(),
+            expected_init,
             "input {aliases}"
         );
     }
@@ -451,10 +460,10 @@ fn ab_shared_prefix_identical() {
 /// today — all 2237 pairs hold — and both the pair count and the violation count are pinned, so a
 /// regression shows up as a failure rather than as a slightly lower percentage.
 ///
-/// The count is sensitive to shape length, so unifying the duplicates moves it: with all nine
-/// rules expanding (E1–E9, zero contraction in `shape`), chain-final `G`/`B2`/`<bowed>+Aa`/`A:isol`
-/// shapes expand to `…Aa`, leaving 2006 prefix pairs (down from 2240 under tail contraction).
-/// Zero violations throughout.
+/// The count is sensitive to shape length, so unifying the duplicates and preserving borrowed-form
+/// ZWJs move it: with all nine rules expanding (E1–E9) and borrowed-form ZWJs (`mng-canonical/7`),
+/// 1994 pure-letter prefix pairs remain (down from 2006 in `/6` as borrowed-form shapes now carry
+/// `Zwj`). Zero violations throughout.
 #[test]
 fn corpus_real_pair_stability() {
     let shaper = shaper();
@@ -501,7 +510,7 @@ fn corpus_real_pair_stability() {
         pairs - violations,
         rate * 100.0
     );
-    assert_eq!(pairs, 2006, "corpus prefix-pair coverage drifted");
+    assert_eq!(pairs, 1994, "corpus prefix-pair coverage drifted");
     let report: Vec<String> = examples
         .iter()
         .map(|(a, b, full, prefix)| {
@@ -531,7 +540,7 @@ fn public_written_unit_api_covers_all_shape_groups() {
     }
     assert_eq!(
         representatives.len(),
-        1986, // /5 also merges the repeated-MVS group and `Cr` -> `O O`
+        1988, // /7 adds separated borrowed-form isolated `A+Zwj` and `I+Zwj` groups
         "corpus shape-group coverage drifted"
     );
     let mut failures = Vec::new();

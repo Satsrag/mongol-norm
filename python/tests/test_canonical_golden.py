@@ -63,7 +63,7 @@ class TestMNGCanonicalGolden(unittest.TestCase):
     def test_fixture_metadata(self):
         self.assertEqual(self.golden["schema"], "mongol-norm-canonical-golden/1")
         self.assertEqual(self.golden["locale"], "MNG")
-        self.assertEqual(self.golden["canonical_version"], "mng-canonical/6")
+        self.assertEqual(self.golden["canonical_version"], "mng-canonical/7")
         self.assertEqual(self.shaper.canonical_version,
                          self.golden["canonical_version"])
 
@@ -75,16 +75,18 @@ class TestMNGCanonicalGolden(unittest.TestCase):
 
     def test_fixture_has_frozen_unique_cardinality(self):
         # 1993 raw groups minus four duplicate pairs (including Cr -> O O) and two redundant-ZWJ
-        # pairs (A A R A Zwj O A / A A R A O A, Zwj O A / O A), then /5 merges the repeated-MVS
-        # S A R Mvs Mvs Mvs Aa group with S A R Mvs Aa. H A D A Aa and H A D Aa
-        # remain distinct: D is not a bowed written unit, so deleting A would lose a tooth.
-        self.assertEqual(len(self.vectors), 1986)
+        # pairs (A A R A Zwj O A / A A R A O A, Zwj O A / O A), /5 merges the repeated-MVS
+        # S A R Mvs Mvs Mvs Aa group with S A R Mvs Aa (1986), and /7 separates borrowed-form
+        # isolated n+fvs1 (A+Zwj) from A:isol (A+Aa) and isolated j/y+fvs1 (I+Zwj) from I:isol (I)
+        # (1988). H A D A Aa and H A D Aa remain distinct: D is not a bowed written unit, so
+        # deleting A would lose a tooth.
+        self.assertEqual(len(self.vectors), 1988)
         self.assertEqual(
             [vector["id"] for vector in self.vectors],
-            ["shape-{:04d}".format(index) for index in range(1, 1987)],
+            ["shape-{:04d}".format(index) for index in range(1, 1989)],
         )
         self.assertEqual(len({tuple(vector["shape"])
-                              for vector in self.vectors}), 1986)
+                              for vector in self.vectors}), 1988)
 
     def test_canonical_codepoints_are_frozen(self):
         for vector in self.vectors:

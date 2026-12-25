@@ -14,7 +14,7 @@ use harfrust::{
 };
 
 use crate::generated::font_hudum::GLYPHS;
-use crate::shaper::canonical_units;
+use crate::shaper::{borrowed_form_padding, canonical_units};
 use crate::unicode::check_word_chars;
 use crate::{Error, Position, WrittenUnit};
 
@@ -241,16 +241,26 @@ impl FontShaper {
     }
 
     /// Shape `text` into its written-unit sequence, on the same contract as
-    /// [`Shaper::shape`](crate::Shaper::shape): single-pass duplicate expansion (`expand`, E1–E9)
-    /// followed by control canonicalization (consecutive identical `Zwj`/`Zwnj`/`Mvs` runs merged,
-    /// redundant `Zwj`/`Zwnj` dropped, and every `Nirugu` preserved).
+    /// [`Shaper::shape`](crate::Shaper::shape): borrowed-form `Zwj` padding where `form != joining`,
+    /// single-pass duplicate expansion (`expand`, E1–E9), and control canonicalization (consecutive
+    /// identical `Zwj`/`Zwnj`/`Mvs` runs merged, redundant `Zwj`/`Zwnj` dropped, and every `Nirugu`
+    /// preserved).
     pub fn shape(&self, text: &str) -> Result<Vec<WrittenUnit>, Error> {
         let glyphs = self.run(text)?;
-        let raw: Vec<WrittenUnit> = glyphs
-            .iter()
-            .filter(|glyph| !glyph.skipped)
-            .flat_map(|glyph| glyph.units.iter().copied())
-            .collect();
+        let mut raw = Vec::with_capacity(glyphs.len() * 2);
+        for glyph in glyphs.iter().filter(|glyph| !glyph.skipped) {
+            let (pad_left, pad_right) = match (glyph.form, glyph.joining) {
+                (Some(form), Some(joining)) => borrowed_form_padding(form, joining),
+                _ => (false, false),
+            };
+            if pad_left {
+                raw.push(WrittenUnit::Zwj);
+            }
+            raw.extend_from_slice(glyph.units);
+            if pad_right {
+                raw.push(WrittenUnit::Zwj);
+            }
+        }
         Ok(canonical_units(&raw))
     }
 

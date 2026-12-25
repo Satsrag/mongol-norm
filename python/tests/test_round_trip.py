@@ -271,8 +271,8 @@ class TestShapeCanonicity(unittest.TestCase, _RoundTripBase):
 
         self.assertEqual(
             len(representatives),
-            # 1993 raw groups minus four duplicate pairs (incl. Cr -> O O), two ZWJ pairs and one MVS-run pair.
-            1986,
+            # 1993 raw groups minus duplicate/ZWJ/MVS merges (1986), plus /7 borrowed-form A+Zwj and I+Zwj (1988).
+            1988,
             "corpus shape-group coverage drifted",
         )
 
@@ -425,7 +425,8 @@ PARTICLE_EQUIVALENCE_GROUPS = [
     ('mvs+un (u/ue)',        ['mvs u n', 'mvs ue n']),
     ('mvs+du (u/ue)',        ['mvs d u', 'mvs d ue']),
     ('mvs+ban vs mvs+ben',   ['mvs b a n', 'mvs b e n']),
-    ('I iso (j vs i+fvs1)',  ['j', 'i fvs1']),
+    ('I iso (j+fvs1 vs i+fvs1)', ['j fvs1', 'i fvs1']),
+    ('I init (j vs y+fvs1 vs i+fvs1+zwj)', ['j', 'y fvs1', 'i fvs1 zwj']),
 ]
 
 
@@ -497,22 +498,31 @@ class TestParticleUniform(unittest.TestCase, _RoundTripBase):
             self.fail(f"{len(failures)} particle cases depend on MVS for chain rendering")
 
     def test_i_iso_always_i_fvs1(self):
-        """Rule 1: shape ['I'] at iso → `i+fvs1` (not bare `j`)."""
+        """Rule 1: shape ['I'] at iso (`j+fvs1`, `i+fvs1`) → `i+fvs1`; bare isolated `j`
+        borrows `I:init` (`u1835.I.init._isol`) and normalizes to `i+fvs1+zwj`."""
         i_cp = chr(0x1822)
         fvs1_cp = chr(0x180B)
         expected = i_cp + fvs1_cp
         failures = []
-        for aliases in ('j', 'i fvs1'):
+        for aliases in ('j fvs1', 'i fvs1'):
             word = _mgl(aliases)
             norm = self.s.normalize(word)
             if norm != expected:
                 failures.append(
                     f"input={word!r} ({aliases}) normalize→{norm!r}, expected {expected!r}"
                 )
+        expected_init = i_cp + fvs1_cp + '\u200d'
+        for aliases in ('j', 'y fvs1'):
+            word = _mgl(aliases)
+            norm = self.s.normalize(word)
+            if norm != expected_init:
+                failures.append(
+                    f"input={word!r} ({aliases}) normalize→{norm!r}, expected {expected_init!r}"
+                )
         if failures:
             for f in failures:
                 print(f)
-            self.fail("`I` iso normalize must be `i+fvs1`")
+            self.fail("`I` iso/init normalize mismatch")
 
     def test_no_nirugu_in_normalize_output(self):
         """

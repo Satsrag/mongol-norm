@@ -42,6 +42,10 @@ pub(crate) struct Token {
     /// borrowed from the generated tables, or the empty slice for structural tokens and letters
     /// this locale has no variant for.
     pub written: Option<&'static [WrittenUnit]>,
+    /// Visual positional form of the resolved variant (memoised alongside `written`). `None`
+    /// for structural tokens and unmapped letters; may differ from `position` when the glyph
+    /// borrows another position's outline.
+    pub form: Option<Position>,
 }
 
 impl Token {
@@ -54,6 +58,7 @@ impl Token {
             position: Position::Isol,
             condition: None,
             written: None,
+            form: None,
         }
     }
 

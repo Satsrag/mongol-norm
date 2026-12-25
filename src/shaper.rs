@@ -296,25 +296,41 @@ impl Shaper {
         }
         if !token.is_letter() {
             token.written = Some(&[]);
+            token.form = None;
             return;
         }
-        let written = token
+        let variant = token
             .first_fvs()
             .and_then(|fvs| self.variants.get(&(token.cp, token.position, Some(fvs))))
-            .map(|variant| variant.written)
-            .unwrap_or_else(|| self.contextual_written(token));
-        token.written = Some(written);
+            .copied()
+            .or_else(|| self.contextual_variant(token));
+        match variant {
+            Some(variant) => {
+                token.written = Some(variant.written);
+                token.form = Some(variant.form);
+            }
+            None => {
+                token.written = Some(&[]);
+                token.form = None;
+            }
+        }
+    }
+
+    /// The variant of a letter before any FVS applies: that of its condition, else its default.
+    fn contextual_variant(&self, token: &Token) -> Option<&'static Variant> {
+        token
+            .condition
+            .and_then(|condition| self.condition_fvs(token.cp, token.position, condition))
+            .and_then(|fvs| self.variants.get(&(token.cp, token.position, fvs)))
+            .or_else(|| self.defaults.get(&(token.cp, token.position)))
+            .copied()
     }
 
     /// The written units of a letter before any FVS applies: those of its condition, else its
     /// default. The font's phase III rules see this form, since the font applies an FVS only at
     /// the end (`III.fvs.MNG`).
     pub(crate) fn contextual_written(&self, token: &Token) -> &'static [WrittenUnit] {
-        token
-            .condition
-            .and_then(|condition| self.condition_fvs(token.cp, token.position, condition))
-            .and_then(|fvs| self.variants.get(&(token.cp, token.position, fvs)))
-            .or_else(|| self.defaults.get(&(token.cp, token.position)))
+        self.contextual_variant(token)
             .map_or(&[], |variant| variant.written)
     }
 
@@ -528,7 +544,8 @@ impl Shaper {
     /// Errors with [`Error::NonMongolianChar`] on anything but Mongolian letters, FVS, MVS,
     /// NNBSP, nirugu, ZWJ and ZWNJ — use [`Shaper::normalize_text`] for mixed-script text.
     pub fn shape(&self, text: &str) -> Result<Vec<WrittenUnit>, Error> {
-        Ok(self.canonical_units(&self.shape_raw(text)?))
+        let tokens = self.run_pipeline(text)?;
+        Ok(self.canonical_units(&flatten_borrowed(&tokens)))
     }
 
     /// Fold an ordered written-unit sequence into its canonical shape — the post-processing
@@ -601,7 +618,7 @@ impl Shaper {
     /// matching [`Shaper::shape_raw`], see [`Shaper::shape_detailed_raw`].
     pub fn shape_detailed(&self, text: &str) -> Result<Vec<TokenDetail>, Error> {
         let tokens = self.run_pipeline(text)?;
-        let canonical = canonical_units_sourced(&flatten_sourced(&tokens));
+        let canonical = canonical_units_sourced(&flatten_sourced_borrowed(&tokens));
         let mut written_by_token: Vec<Vec<WrittenUnit>> = vec![Vec::new(); tokens.len()];
         for sourced in canonical {
             written_by_token[sourced.token_idx].push(sourced.unit);
@@ -673,9 +690,36 @@ impl Shaper {
                         .unwrap_or_default()
                 })
                 .collect(),
-            shape: self.canonical_units(&flatten(&tokens)),
+            shape: self.canonical_units(&flatten_borrowed(&tokens)),
         })
     }
+}
+
+/// Virtual leading and trailing `Zwj` padding needed when a glyph or variant borrows a visual
+/// outline from a different positional `form` than its `joining` slot.
+///
+/// Whenever `form` joins on a side where `joining` does not, emitting a virtual `Zwj` on that side
+/// before `expand` (E1–E9) and `canonical_controls` preserves the actual visual form:
+///
+/// - isolated `ᠨ\u{180B}` (`u1828.A.init._isol`), `ᠵ` (`u1835.I.init._isol`), `ᠶ\u{180B}`
+///   (`u1836.I.init._isol`): `(false, true)` → `[A, Zwj]` / `[I, Zwj]`;
+/// - word-initial `ᠩ` (`u1829.AG.medi._init`): `(true, false)` → `[Zwj, A, G, …]`;
+/// - isolated `ᠩ` (`u1829.AG.medi._isol`): `(true, true)` → `[Zwj, A, G, Zwj]`;
+/// - isolated `ᠾ` (`u183E.AHr.init._isol`), isolated `ᡀ` (`u1840.LHr.init._isol`), and
+///   word-final `ᡀ` (`u1840.LHr.medi._fina`): `(false, true)` → `[A, Hr, Zwj]` /
+///   `[L, Hr, Zwj]` / `[…, L, Hr, Zwj]`.
+///
+/// Single-unit consonant `init._isol` glyphs (`B`, `G`, `N`, …), `Zr`, and `Cr` (expanded to
+/// `O O` by E5) also receive this padding, and `canonical_controls` immediately drops any `Zwj`
+/// whose joined and unjoined forms are already equivalent (leaving `"ᠪ"`, `"ᠭ᠌"`, `"ᡁ"`, `"ᡂ"`
+/// without stray `Zwj`).
+pub(crate) fn borrowed_form_padding(form: Position, joining: Position) -> (bool, bool) {
+    let joins_left = |pos: Position| matches!(pos, Position::Medi | Position::Fina);
+    let joins_right = |pos: Position| matches!(pos, Position::Init | Position::Medi);
+    (
+        joins_left(form) && !joins_left(joining),
+        joins_right(form) && !joins_right(joining),
+    )
 }
 
 /// The public shape of an engine-level unit sequence: all nine duplicate encodings expanded in one
@@ -719,7 +763,7 @@ fn raw_written(token: &Token) -> &'static [WrittenUnit] {
     }
 }
 
-/// Flatten resolved tokens into the raw engine unit sequence.
+/// Flatten resolved tokens into the raw engine unit sequence (without borrowed-form padding).
 pub(crate) fn flatten(tokens: &[Token]) -> Vec<WrittenUnit> {
     let mut shape = Vec::with_capacity(tokens.len() * 2);
     for token in tokens {
@@ -728,12 +772,50 @@ pub(crate) fn flatten(tokens: &[Token]) -> Vec<WrittenUnit> {
     shape
 }
 
-/// Flatten resolved tokens into raw sourced units tagged with each unit's originating token index.
-fn flatten_sourced(tokens: &[Token]) -> Vec<SourcedUnit> {
+/// Flatten resolved tokens with borrowed-form `Zwj` padding for [`Shaper::shape`] and
+/// [`Shaper::trace`].
+fn flatten_borrowed(tokens: &[Token]) -> Vec<WrittenUnit> {
+    let mut shape = Vec::with_capacity(tokens.len() * 2);
+    for token in tokens {
+        let units = raw_written(token);
+        let (pad_left, pad_right) = match token.form {
+            Some(form) => borrowed_form_padding(form, token.position),
+            None => (false, false),
+        };
+        if pad_left {
+            shape.push(WrittenUnit::Zwj);
+        }
+        shape.extend_from_slice(units);
+        if pad_right {
+            shape.push(WrittenUnit::Zwj);
+        }
+    }
+    shape
+}
+
+/// Flatten resolved tokens with borrowed-form `Zwj` padding, tagging each unit (including any
+/// virtual borrowed-form `Zwj`) with its originating token index for [`Shaper::shape_detailed`].
+fn flatten_sourced_borrowed(tokens: &[Token]) -> Vec<SourcedUnit> {
     let mut units = Vec::with_capacity(tokens.len() * 2);
     for (token_idx, token) in tokens.iter().enumerate() {
+        let (pad_left, pad_right) = match token.form {
+            Some(form) => borrowed_form_padding(form, token.position),
+            None => (false, false),
+        };
+        if pad_left {
+            units.push(SourcedUnit {
+                unit: WrittenUnit::Zwj,
+                token_idx,
+            });
+        }
         for &unit in raw_written(token) {
             units.push(SourcedUnit { unit, token_idx });
+        }
+        if pad_right {
+            units.push(SourcedUnit {
+                unit: WrittenUnit::Zwj,
+                token_idx,
+            });
         }
     }
     units
