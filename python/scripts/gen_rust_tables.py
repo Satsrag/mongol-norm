@@ -41,7 +41,7 @@ STRUCTURAL_UNITS = ("Mvs", "Nirugu", "Zwj", "Zwnj")
 POSITIONS = ("isol", "init", "medi", "fina")
 SCHEMA_VERSION = 1
 NORMALIZE_SCHEMA = "mongol-normalize-table/1"
-CANONICAL_VERSION = "mng-canonical/6"
+CANONICAL_VERSION = "mng-canonical/7"
 MAX_UNIT_KEY_LEN = 3  # src/normalize.rs::UnitKey capacity
 # Must equal the code points hard-coded in src/unicode.rs (MVS, NIRUGU, ZWJ, ZWNJ) and
 # src/tables.rs (Fvs::cp).
@@ -120,6 +120,28 @@ def load_rules():
     return rules, aliases
 
 
+def variant_form(variant, locale, key):
+    """Visual positional form of a variant, derived from `positioned_written`."""
+    positioned = variant.get("positioned_written")
+    if not positioned:
+        die("{}: variant {!r} has no positioned_written".format(locale, key))
+    units = [record.get("unit") for record in positioned]
+    if units != variant["written"]:
+        die("{}: variant {!r} positioned_written units {!r} != written {!r}".format(
+            locale, key, units, variant["written"]))
+    for record in positioned:
+        position_variant(record.get("position"))
+    joins_left = positioned[0]["position"] in ("medi", "fina")
+    joins_right = positioned[-1]["position"] in ("init", "medi")
+    if joins_left and joins_right:
+        return "medi"
+    if joins_left:
+        return "fina"
+    if joins_right:
+        return "init"
+    return "isol"
+
+
 def validate_rules(locale, doc):
     seen_keys = set()
     defaults = set()
@@ -150,6 +172,7 @@ def validate_rules(locale, doc):
                 unit_variant(unit)
                 if unit in STRUCTURAL_UNITS:
                     die("{}: written unit {!r} collides with a structural token".format(locale, unit))
+            variant_form(variant, locale, key)
             for condition in variant["conditions"]:
                 condition_variant(condition)
             if variant["default"]:
@@ -396,9 +419,11 @@ def render_locale(locale, doc):
         for variant in letter["variants"]:
             written = ", ".join("WrittenUnit::" + unit_variant(unit) for unit in variant["written"])
             conditions = ", ".join("Condition::" + condition_variant(name) for name in variant["conditions"])
+            form = variant_form(variant, locale, (letter["cp"], variant["position"], variant["fvs"]))
             body.append(
-                "            Variant {{ position: {}, fvs: {}, written: &[{}], default: {}, conditions: &[{}] }},\n".format(
-                    position_variant(variant["position"]), fvs_expr(variant["fvs"]), written,
+                "            Variant {{ position: {}, form: {}, fvs: {}, written: &[{}], default: {}, conditions: &[{}] }},\n".format(
+                    position_variant(variant["position"]), position_variant(form),
+                    fvs_expr(variant["fvs"]), written,
                     "true" if variant["default"] else "false", conditions))
         body.append("        ] },\n")
     body.append("    ],\n")

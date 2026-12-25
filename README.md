@@ -81,7 +81,7 @@ pip install mongol-norm
 a fingerprint of the visible word (all nine visual duplicates unified by single-pass 1→2 expansion,
 never merging, followed by control canonicalization). `same_shape` reports whether two encodings
 render identically. `normalize` maps a single word to one canonical Unicode string per shape
-(`mng-canonical/6`); `normalize_text` does the same for free-form text, normalizing Mongolian words
+(`mng-canonical/7`); `normalize_text` does the same for free-form text, normalizing Mongolian words
 and leaving everything else unchanged. `shape_detailed` returns a per-token breakdown whose
 `written` units align exactly with `shape`.
 
@@ -273,7 +273,7 @@ pip install mongol-norm
 
 `shape` 返回[书写单元序列](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)，
 即可见词形的指纹（先一次性按单向 1→2 展开统一全部 9 条同形规则、零合并，再做控制符规范化）。`same_shape`
-判断两种编码渲染结果是否相同。`normalize` 把单个词映射成同一 shape 对应的一个规范 Unicode 字符串（`mng-canonical/6`）；`normalize_text`
+判断两种编码渲染结果是否相同。`normalize` 把单个词映射成同一 shape 对应的一个规范 Unicode 字符串（`mng-canonical/7`）；`normalize_text`
 用于自由文本，只规范化其中的蒙古文词，其余原样保留。`shape_detailed` 返回逐 token 整形明细，其 `written`
 字段与 `shape` 严格对齐。
 

@@ -49,7 +49,7 @@
 //! # Normalization: chain-tail contraction (`contract`, C1–C4)
 //!
 //! Called only by `crate::normalize` before table lookup (never by shaping), contracting the four
-//! chain-final expansions back to their compact `MNG.normalize.json` forms (`mng-canonical/6`):
+//! chain-final expansions back to their compact `MNG.normalize.json` forms (`mng-canonical/7`):
 //!
 //! | Rule | Tail pair | Contracts to | Condition (chain-final, `pad_right == 0`) |
 //! |---|---|---|---|

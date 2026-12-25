@@ -97,7 +97,7 @@ fn all_corpora_and_goldens_align_exact() {
         assert_aligned(&shaper, &word);
     }
 
-    // 3. All 1,986 canonical golden vectors (`mng-canonical-v1.jsonl`).
+    // 3. All 1,988 canonical golden vectors (`mng-canonical-v1.jsonl`).
     let canonical_text = common::read_fixture("golden/mng-canonical-v1.jsonl");
     let mut golden_count = 0usize;
     for line in canonical_text.lines().filter(|l| !l.trim().is_empty()) {
@@ -120,7 +120,7 @@ fn all_corpora_and_goldens_align_exact() {
         );
         golden_count += 1;
     }
-    assert_eq!(golden_count, 1986);
+    assert_eq!(golden_count, 1988);
 
     // 4. All 15 phase-trace golden vectors (`mng-phase-trace-v1.json`).
     let trace_golden =

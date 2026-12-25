@@ -3,7 +3,7 @@
 Background for contributors and porters. Users only need the [README](../README.md) and the
 [written-unit reference](written-units.md).
 
-> **Beta.** `shape` is considered stable. The `normalize` output (the `mng-canonical/6` policy
+> **Beta.** `shape` is considered stable. The `normalize` output (the `mng-canonical/7` policy
 > described below) encodes by glyph shape, not the standard phonetic (nominal-character) spelling —
 > e.g. ᠮᠣᠩᠭᠣᠯ (`MA+O+ANG+GA+O+LA`) → ᠮᠣᠠᠭ᠌ᠨ᠋ᠨ᠋ᠣᠯ (`MA+O+A+GA+FVS2+NA+FVS1+NA+FVS1+O+LA`) — and may change in a later release.
 
@@ -367,13 +367,45 @@ context-sensitive bare form. The result is exported as JSON; the battery lives i
 > form independent of context. This is what makes "same shape ⟹ same Unicode" and prefix-stability
 > hold inside the table's domain.
 
-The exact canonical selection policy is frozen as **`mng-canonical/6`**. It is available as
+The exact canonical selection policy is frozen as **`mng-canonical/7`**. It is available as
 `Shaper::canonical_version` (Python: `shaper.canonical_version`) and embedded in
 `MNG.normalize.json`. Applications that persist normalized search/index keys should store this
 version alongside them and rebuild those keys if a future release changes it.
 
-**`mng-canonical/6` simplifies shaping to pure single-pass expansion (`expand(E1–E9) → canonical_controls`)
-and fixes edge-case shape/ink mismatches and suffix stability:**
+**`mng-canonical/7` preserves borrowed positional glyph outlines by emitting virtual edge `Zwj`
+padding before `expand(E1–E9) → canonical_controls` whenever a glyph's visual `form` joins on a
+side where its `joining` slot does not:**
+- Isolated `ᠨ᠋` (`[n, fvs1]`, `u1828.A.init._isol`) preserves `A:init` as `A Zwj` (`"ᠠ᠋‍"`
+  `[a, fvs1, zwj]`) instead of expanding through `A:isol` to tailed `A Aa`.
+- Isolated `ᠵ` (`[j]`, `u1835.I.init._isol`) and `ᠶ᠋` (`[y, fvs1]`, `u1836.I.init._isol`)
+  preserve `I:init` as `I Zwj` (`"ᠢ᠋‍"` `[i, fvs1, zwj]`) instead of collapsing to `I:isol`
+  (`"ᠢ᠋"` `[i, fvs1]`, which remains the form of `ᠵ᠋` `[j, fvs1]` / `u1835.I.isol` and `ᠢ᠋`).
+- Word-initial `ᠩ` (`u1829.AG.medi._init`) and isolated `ᠩ` (`u1829.AG.medi._isol`) preserve
+  medial `A:medi G:medi` as leading `Zwj` (`"ᠩᠠ"` → `Zwj A G A` → `"‍ᠠᠭ᠌ᠡ᠌"`) and both leading
+  and trailing `Zwj` (`"ᠩ"` → `Zwj A G Zwj` → `"‍ᠠᠭ᠌‍"`), instead of growing an initial crown or
+  final tail.
+- Isolated `ᠾ` (`u183E.AHr.init._isol`), isolated `ᡀ` (`u1840.LHr.init._isol`), and word-final
+  `ᡀ` (`u1840.LHr.medi._fina`) preserve medial `Hr:medi` with trailing `Zwj` (`A Hr Zwj`,
+  `L Hr Zwj`, `… L Hr Zwj`) instead of normalizing into long-tailed `Hr:fina`.
+- Single-unit consonant `init._isol` glyphs (`B`, `G`, `N`, …), `Zr`, and `Cr` (expanded to `O O`
+  by E5) drop any equivalent virtual `Zwj` in `canonical_controls` and keep their existing shapes
+  without stray `Zwj`.
+- In `tests/golden/mng-canonical-v1.jsonl`, 9 borrowed-form corpus shapes update to carry their
+  required `Zwj` and 2 newly distinct groups separate (`A Zwj` for `ᠨ᠋` and `I Zwj` for `ᠵ`/`ᠶ᠋`),
+  bringing the corpus golden count from 1,986 to 1,988. `shape_raw`, `shape_detailed_raw`, and
+  `trace().written_by_token` remain pure UTN #57 / GB/T 25914-2023 raw written units.
+
+**Migration:** rebuild persisted keys for texts containing isolated `ᠨ᠋` `[n, fvs1]`, isolated
+`ᠵ` `[j]` / `ᠶ᠋` `[y, fvs1]`, word-initial or isolated `ᠩ` `[ng]`, isolated `ᠾ` `[hh]`, or
+isolated/word-final `ᡀ` `[lh]`. Retain the original source text for regeneration, record
+`canonical_version()` with the new keys, and do not compare keys from different policy versions as
+if they were interchangeable. This change does not itself increment the package version or publish
+a release.
+
+中文概括：`mng-canonical/7` 在 `expand(E1–E9) → canonical_controls` 前保留借形字形（`form != joining`）的实际视觉位置并补齐所需 `Zwj`（涵盖独立 `ᠨ᠋`、独立 `ᠵ`/`ᠶ᠋`、词首/独立 `ᠩ`、独立 `ᠾ`/`ᡀ` 与词尾 `ᡀ`），使 `Shaper`、`FontShaper`、规范化输出与定位书写单元 API 对齐并在 `hudum.otf` 上视觉无损往返；其余单单元辅音 `init._isol`、`Zr` 与 `Cr` 经冗余 `Zwj` 规则消去后不产生多余 `Zwj`。
+
+**`mng-canonical/6` (historical) simplified shaping to pure single-pass expansion (`expand(E1–E9) → canonical_controls`)
+and fixed edge-case shape/ink mismatches and suffix stability:**
 - Lone `Zwj+G` (`‍ᠭ` `[zwj, g]`) now expands unconditionally via E6 and drops its redundant `Zwj` to `I Aa`,
   and lone `Zwj+B2` (`‍ᠪ᠋` `[zwj, b, fvs1]`) expands unconditionally via E7 to `O Aa`, matching their identical ink
   in `hudum.otf` (`‍ᠭ` `[zwj, g]` ≡ `‍ᠢᠠ᠋` `[zwj, i, a, fvs1]` ≡ `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]`,

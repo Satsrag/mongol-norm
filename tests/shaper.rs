@@ -1067,7 +1067,9 @@ fn test_step5_no_post_bowed_after_ng() {
     assert_shape(&mgl("ch ng o"), &["Ch", "A", "G", "U"]);
     assert_shape(&mgl("sh ng e"), &["Sh", "A", "G", "A"]);
     assert_shape(&mgl("ch ng ue"), &["Ch", "A", "G", "U"]);
-    assert_shape(&mgl("ng e"), &["A", "G", "A"]);
+    // Word-initial ŋ (`u1829.AG.medi._init`) borrows medial `A:medi G:medi`, so it carries a
+    // leading `Zwj` while the following final `e` stays unbowed (`A`).
+    assert_shape(&mgl("ng e"), &["Zwj", "A", "G", "A"]);
     // The usual spelling ŋ + g: the vowel follows g's own G, which is bowed (E8 -> G+A+Aa).
     assert_shape(&mgl("e ng g e"), &["A", "A", "G", "G", "A", "Aa"]);
 }

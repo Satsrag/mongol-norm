@@ -58,7 +58,7 @@ LOCALES = ["MNG"]
 
 # Canonical Unicode output policy. Bump this whenever normalize() may choose a
 # different encoding for an existing supported shape.
-CANONICAL_VERSION = "mng-canonical/6"
+CANONICAL_VERSION = "mng-canonical/7"
 
 POSITIONS = ("isol", "init", "medi", "fina")
 

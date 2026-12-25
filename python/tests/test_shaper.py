@@ -1110,8 +1110,8 @@ class TestShape(unittest.TestCase):
         self.assertEqual(self.s.shape(_mgl("sh ng e")), ["Sh", "A", "G", "A"])
         # ᠴᠩᠦ - ue.fina default "U"
         self.assertEqual(self.s.shape(_mgl("ch ng ue")), ["Ch", "A", "G", "U"])
-        # ᠩᠡ - ŋ.init + e.fina
-        self.assertEqual(self.s.shape(_mgl("ng e")), ["A", "G", "A"])
+        # ᠩᠡ - word-initial ŋ (`u1829.AG.medi._init`) borrows medial `A:medi G:medi`
+        self.assertEqual(self.s.shape(_mgl("ng e")), ["Zwj", "A", "G", "A"])
         # ᠡᠩᠭᠡ - the usual spelling ŋ + g: e follows g's own G, which is bowed (E8 → G+A+Aa)
         self.assertEqual(
             self.s.shape(_mgl("e ng g e")),
@@ -1836,6 +1836,82 @@ class TestNNBSP(unittest.TestCase):
         n1 = self.s.normalize_text(text)
         n2 = self.s.normalize_text(n1)
         self.assertEqual(n1, n2, "normalize_text() with NNBSP must be idempotent")
+
+
+class TestBorrowedFormZwj(unittest.TestCase):
+    """Borrowed positional glyph forms preserve their visual form via ZWJ."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.s = MongolianShaper(locale="MNG")
+
+    def test_borrowed_form_families_shape_normalize_and_positioned_align(self):
+        cases = [
+            # (text, expected_shape, expected_norm, positioned_records)
+            ("\u1828\u180B", ["A", "Zwj"], "\u1820\u180B\u200D", [("A", "init")]),
+            ("\u1835", ["I", "Zwj"], "\u1822\u180B\u200D", [("I", "init")]),
+            ("\u1836\u180B", ["I", "Zwj"], "\u1822\u180B\u200D", [("I", "init")]),
+            (
+                "\u1829",
+                ["Zwj", "A", "G", "Zwj"],
+                "\u200D\u1820\u182D\u180C\u200D",
+                [("A", "medi"), ("G", "medi")],
+            ),
+            (
+                "\u1829\u1820",
+                ["Zwj", "A", "G", "A"],
+                "\u200D\u1820\u182D\u180C\u1821\u180C",
+                [("A", "medi"), ("G", "medi"), ("A", "fina")],
+            ),
+            (
+                "\u183E",
+                ["A", "Hr", "Zwj"],
+                "\u1820\u180B\u183E\u200D",
+                [("A", "init"), ("Hr", "medi")],
+            ),
+            (
+                "\u1840",
+                ["L", "Hr", "Zwj"],
+                "\u182F\u183E\u200D",
+                [("L", "init"), ("Hr", "medi")],
+            ),
+            (
+                "\u1820\u1840",
+                ["A", "A", "L", "Hr", "Zwj"],
+                "\u1820\u180B\u1820\u182F\u183E\u200D",
+                [("A", "init"), ("A", "medi"), ("L", "medi"), ("Hr", "medi")],
+            ),
+            (
+                "\u200D\u1840",
+                ["Zwj", "L", "Hr", "Zwj"],
+                "\u200D\u182F\u183E\u200D",
+                [("L", "medi"), ("Hr", "medi")],
+            ),
+        ]
+        for text, expected_shape, expected_norm, records in cases:
+            with self.subTest(text=text):
+                positioned = [{"unit": u, "position": p} for u, p in records]
+                self.assertEqual(self.s.shape(text), expected_shape)
+                norm = self.s.normalize(text)
+                self.assertEqual(norm, expected_norm)
+                self.assertEqual(self.s.shape(norm), expected_shape)
+                self.assertEqual(self.s.normalize(norm), norm)
+                self.assertEqual(self.s.canonical_positioned_units(positioned), expected_shape)
+                self.assertEqual(
+                    self.s.normalize_positioned_written_units(positioned), expected_norm
+                )
+
+    def test_non_broken_borrowed_consonants_and_zr_stay_without_zwj(self):
+        for text, expected_shape, expected_norm in [
+            ("\u182A", ["B"], "\u182A"),
+            ("\u182C\u180C", ["G"], "\u182D\u180C"),
+            ("\u182D\u180C", ["G"], "\u182D\u180C"),
+            ("\u1841", ["Zr"], "\u1841"),
+            ("\u1820\u1841", ["A", "A", "Zr"], "\u1820\u180B\u1820\u1841"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.s.shape(text), expected_shape)
+                self.assertEqual(self.s.normalize(text), expected_norm)
 
 
 if __name__ == "__main__":

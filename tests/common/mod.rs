@@ -239,7 +239,11 @@ pub const PARTICLE_EQUIVALENCE_GROUPS: &[(&str, &[&str])] = &[
     ("mvs+un (u/ue)", &["mvs u n", "mvs ue n"]),
     ("mvs+du (u/ue)", &["mvs d u", "mvs d ue"]),
     ("mvs+ban vs mvs+ben", &["mvs b a n", "mvs b e n"]),
-    ("I iso (j vs i+fvs1)", &["j", "i fvs1"]),
+    ("I iso (j+fvs1 vs i+fvs1)", &["j fvs1", "i fvs1"]),
+    (
+        "I init (j vs y+fvs1 vs i+fvs1+zwj)",
+        &["j", "y fvs1", "i fvs1 zwj"],
+    ),
 ];
 
 /// The EAC cases where the GB spec and the UTN model intentionally disagree

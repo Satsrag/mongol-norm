@@ -271,6 +271,10 @@ pub(crate) struct Letter {
 /// One `(position, fvs)` variant of a letter.
 pub(crate) struct Variant {
     pub position: Position,
+    /// Visual positional form of the rendered glyph, derived from `positioned_written`. Differs
+    /// from `position` where a joining slot borrows another position's outline (for example
+    /// isolated `ᠨ\u{180B}`, `ᠵ`, `ᠶ\u{180B}`, `ᠾ`, `ᡀ`; initial/isolated `ᠩ`; final `ᡀ`).
+    pub form: Position,
     pub fvs: Option<Fvs>,
     pub written: &'static [WrittenUnit],
     pub default: bool,
@@ -407,7 +411,7 @@ mod tests {
         );
         let variants: usize = mng::DATA.letters.iter().map(|l| l.variants.len()).sum();
         assert_eq!(variants, 216);
-        assert_eq!(mng_normalize::DATA.canonical_version, "mng-canonical/6");
+        assert_eq!(mng_normalize::DATA.canonical_version, "mng-canonical/7");
         assert_eq!(mng_normalize::DATA.unit_enc_max_len, 3);
         assert_eq!(mng_normalize::DATA.unit_table.len(), 151);
         assert_eq!(mng_normalize::DATA.velar_fem.len(), 15);
