@@ -279,6 +279,37 @@ class MongolianShaper:
         """
         return _format_details(self._native.shape_detailed_raw(text))
 
+    def diagnose(self, text):
+        """
+        Diagnose UTN #57 (GB/T 25914—2023) input issues in a single Mongolian word.
+        诊断单个蒙古文词中的 UTN #57（GB/T 25914—2023）输入问题。
+
+        Returns a list of dicts in ascending ``index`` order, empty for ``""`` or
+        clean UTN #57 words. Each dict has:
+        按 ``index`` 升序返回诊断字典列表，空串或合规词返回空列表。每条记录包含：
+
+        - ``index``: 0-based character index in *text*（字符索引，从 0 起）
+        - ``ch``: the offending single-character string, preserving raw U+180E
+          vs U+202F（出错字符，保留原始 U+180E / U+202F）
+        - ``cp``: Unicode code-point string such as ``"U+180F"``（Unicode 码点字符串）
+        - ``kind``: one of ``"invalid_fvs"``, ``"invalid_mvs"``, or
+          ``"unsupported_char"``（错误类型：无效/重复/错位 FVS、无效/错位
+          MVS/NNBSP、非回鹘式或未分配字符）
+
+        Raises ValueError on characters outside the Mongolian word alphabet
+        (same strict word contract as :meth:`shape`).
+        遇到蒙古文词字符集之外的字符时抛出 ``ValueError``（与 :meth:`shape` 相同）。
+        """
+        return [
+            {
+                "index": index,
+                "ch": chr(cp),
+                "cp": f"U+{cp:04X}",
+                "kind": kind,
+            }
+            for index, cp, kind in self._native.diagnose(text)
+        ]
+
     def trace(self, text):
         """
         Trace the rule pipeline over *text* (the phase-trace golden format).

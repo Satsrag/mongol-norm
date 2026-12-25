@@ -31,6 +31,10 @@
 //!   [written-unit reference](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md))
 //! * [`Shaper::shape_detailed`] — per-token breakdown whose `written` units align exactly with
 //!   [`Shaper::shape`], while `position` / `fvs` / `condition` preserve the UTN #57 rule state
+//! * [`Shaper::diagnose`] — UTN #57 word-level input diagnostics ([`Diagnostic`],
+//!   [`DiagnosticKind`]): reports invalid/duplicate/misplaced FVS, invalid/misplaced MVS/NNBSP,
+//!   and unsupported non-Hudum/unassigned Mongolian-block characters matching the visible error
+//!   boxes of `fonts/hudum.otf`
 //! * [`Shaper::canonical_units`] / [`Shaper::canonical_positioned_units`] — fold raw or
 //!   explicit-position written units into their canonical shape (single-pass duplicate expansion
 //!   followed by control canonicalization)
@@ -55,6 +59,7 @@
 struct ReadmeDoctests;
 
 mod controls;
+mod diagnose;
 mod duplicates;
 mod error;
 #[cfg(feature = "font")]
@@ -75,6 +80,7 @@ mod written_units;
 #[doc(hidden)]
 pub mod cli;
 
+pub use diagnose::{Diagnostic, DiagnosticKind};
 pub use error::Error;
 #[cfg(feature = "font")]
 pub use font::{FontShaper, ShapedGlyph};

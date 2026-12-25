@@ -42,6 +42,13 @@ fn assert_like_the_engine(words: &[&str]) {
 }
 
 #[test]
+fn font_bytes_is_accessible_and_valid_otf() {
+    let bytes = FontShaper::font_bytes();
+    assert!(!bytes.is_empty());
+    assert!(bytes.starts_with(b"OTTO"));
+}
+
+#[test]
 fn shapes_like_the_rule_engine_on_the_readme_words() {
     assert_like_the_engine(&[
         "ᠰᠠᠢᠨ",

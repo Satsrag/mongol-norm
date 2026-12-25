@@ -274,6 +274,81 @@ class TestTrace(unittest.TestCase):
         self.assertIsInstance(rules, list)
 
 
+class TestDiagnose(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.shaper = MongolianShaper(locale="MNG")
+
+    def test_clean_words_and_empty_return_empty(self):
+        for text in (
+            "",
+            SAIN,
+            MONGGOL,
+            "ᠲᠠᠯ\u180Eᠠ",
+            "ᠲᠠᠯ\u202Fᠠ",
+            "ᠠ\u180Eᠪ",
+            "ᠠ\u202Fᠶᠢᠨ",
+            "ᠠ\u180B",
+            "ᠠ\u180E\u200Cᠢ",
+            "ᠠ\u180E\u180A",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.shaper.diagnose(text), [])
+
+    def test_invalid_fvs_mvs_and_unsupported_char_dict_format(self):
+        # Leading FVS, duplicate FVS, unsupported-at-position FVS
+        self.assertEqual(self.shaper.diagnose("\u180Bᠠ"), [
+            {"index": 0, "ch": "\u180B", "cp": "U+180B", "kind": "invalid_fvs"},
+        ])
+        self.assertEqual(self.shaper.diagnose("ᠠ\u180B\u180C"), [
+            {"index": 2, "ch": "\u180C", "cp": "U+180C", "kind": "invalid_fvs"},
+        ])
+        self.assertEqual(self.shaper.diagnose("ᠠ\u180F"), [
+            {"index": 1, "ch": "\u180F", "cp": "U+180F", "kind": "invalid_fvs"},
+        ])
+        # Trailing MVS / NNBSP preserve raw ch & cp
+        self.assertEqual(self.shaper.diagnose("ᠲᠠᠨ\u180E"), [
+            {"index": 3, "ch": "\u180E", "cp": "U+180E", "kind": "invalid_mvs"},
+        ])
+        self.assertEqual(self.shaper.diagnose("ᠲᠠᠨ\u202F"), [
+            {"index": 3, "ch": "\u202F", "cp": "U+202F", "kind": "invalid_mvs"},
+        ])
+        # Doubled MVS flags only the unconsumed earlier ones
+        self.assertEqual(self.shaper.diagnose("ᠰᠠᠷ\u180E\u180E\u180Eᠠ"), [
+            {"index": 3, "ch": "\u180E", "cp": "U+180E", "kind": "invalid_mvs"},
+            {"index": 4, "ch": "\u180E", "cp": "U+180E", "kind": "invalid_mvs"},
+        ])
+        # Unsupported non-Hudum & unassigned chars
+        self.assertEqual(self.shaper.diagnose("ᠰ\u1843\u181Aᠠ"), [
+            {"index": 1, "ch": "\u1843", "cp": "U+1843", "kind": "unsupported_char"},
+            {"index": 2, "ch": "\u181A", "cp": "U+181A", "kind": "unsupported_char"},
+        ])
+        # Mixed diagnostics come back in ascending index order
+        self.assertEqual(self.shaper.diagnose("\u180B\u1843\u180E\u202F"), [
+            {"index": 0, "ch": "\u180B", "cp": "U+180B", "kind": "invalid_fvs"},
+            {"index": 1, "ch": "\u1843", "cp": "U+1843", "kind": "unsupported_char"},
+            {"index": 2, "ch": "\u180E", "cp": "U+180E", "kind": "invalid_mvs"},
+            {"index": 3, "ch": "\u202F", "cp": "U+202F", "kind": "invalid_mvs"},
+        ])
+
+    def test_normalized_corpus_words_are_clean(self):
+        for word in set(_all_corpus_words()):
+            normalized = self.shaper.normalize(word)
+            diags = self.shaper.diagnose(normalized)
+            if normalized.endswith("\u180E"):
+                self.assertEqual(diags, [{
+                    "index": len(normalized) - 1,
+                    "ch": "\u180E",
+                    "cp": "U+180E",
+                    "kind": "invalid_mvs",
+                }], f"normalized {word!r} -> {normalized!r} produced {diags!r}")
+            else:
+                self.assertEqual(
+                    diags, [],
+                    f"normalized {word!r} -> {normalized!r} produced {diags!r}",
+                )
+
+
 class TestErrorMapping(unittest.TestCase):
     @needs_testing_hook
     def test_fallback_error_carries_text_and_written_units(self):
@@ -326,6 +401,7 @@ class TestErrorMapping(unittest.TestCase):
             lambda: shaper.shape_str("Hello"),
             lambda: shaper.shape_detailed("Hello"),
             lambda: shaper._shape_detailed_raw("Hello"),
+            lambda: shaper.diagnose("Hello"),
             lambda: shaper.trace("Hello"),
             lambda: shaper.normalize("Hello"),
             lambda: shaper.normalize("Hello", strict=False),
