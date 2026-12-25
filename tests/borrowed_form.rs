@@ -18,8 +18,8 @@
 
 use mongol_norm::{Locale, PositionedWrittenUnit, Shaper, UnitPosition, WrittenUnit};
 use WrittenUnit::{
-    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zr, Zwj, Zwnj, A, B, C, D, F, G, H, I, K, K2, L, M, N,
-    O, P, R, S, T, W, Y, Z,
+    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zr, Zwj, Zwnj, A, C, D, F, G, H, I, K, K2, L, M, N, O,
+    P, R, S, T, U, W, Y, Z,
 };
 
 fn shaper() -> Shaper {
@@ -176,19 +176,19 @@ fn borrowed_form_families_shape_normalize_and_align_detailed() {
 #[test]
 fn non_broken_borrowed_consonants_zr_and_cr_keep_no_stray_zwj() {
     let s = shaper();
-    // Single-unit consonant `init._isol` glyphs: isolated B, G, etc. must NOT add stray Zwj or
-    // perform cross-unit merges.
+    // Single-unit consonant `init._isol` glyphs: isolated consonants must NOT add stray Zwj.
+    // Isolated `B` unifies into `U` ("ᠤ\u{180B}") and isolated `G` unifies into `I` ("ᠢ\u{180B}").
     let single_consonants: &[(&str, WrittenUnit, &str)] = &[
         ("\u{1828}", N, "\u{1828}"),
-        ("\u{182A}", B, "\u{182A}"),
+        ("\u{182A}", U, "\u{1824}\u{180B}"),
         ("\u{182B}", P, "\u{182B}"),
         ("\u{182C}", H, "\u{182C}"),
         ("\u{182C}\u{180B}", Hx, "\u{182C}\u{180B}"),
-        ("\u{182C}\u{180C}", G, "\u{182D}\u{180C}"),
+        ("\u{182C}\u{180C}", I, "\u{1822}\u{180B}"),
         ("\u{182C}\u{180F}", Gx, "\u{182C}\u{180F}"),
         ("\u{182D}", Hx, "\u{182C}\u{180B}"),
         ("\u{182D}\u{180B}", H, "\u{182C}"),
-        ("\u{182D}\u{180C}", G, "\u{182D}\u{180C}"),
+        ("\u{182D}\u{180C}", I, "\u{1822}\u{180B}"),
         ("\u{182D}\u{180F}", Gx, "\u{182C}\u{180F}"),
         ("\u{182E}", M, "\u{182E}"),
         ("\u{182F}", L, "\u{182F}"),
@@ -218,16 +218,22 @@ fn non_broken_borrowed_consonants_zr_and_cr_keep_no_stray_zwj() {
         );
     }
 
-    // `Zr` stays `Zr` across all four positions without stray Zwj or merging into `Hr`.
-    for (input, expected_shape) in [
-        ("\u{1841}", &[Zr][..]),
-        ("\u{1841}\u{1820}", &[Zr, A][..]),
-        ("\u{1820}\u{1841}\u{1820}", &[A, A, Zr, A][..]),
-        ("\u{1820}\u{1841}", &[A, A, Zr][..]),
+    // Isolated and initial `Zr` stay `Zr` without stray Zwj; medial `Zr` merges into `Hr`
+    // without Zwj; final `Zr` merges into medial-hook `Hr + Zwj` (distinct from long-tailed `Hr:fina`).
+    for (input, expected_shape, expect_zwj) in [
+        ("\u{1841}", &[Zr][..], false),
+        ("\u{1841}\u{1820}", &[Zr, A][..], false),
+        ("\u{1820}\u{1841}\u{1820}", &[A, A, Hr, A][..], false),
+        ("\u{1820}\u{1841}", &[A, A, Hr, Zwj][..], true),
+        ("\u{200D}\u{1841}", &[Zwj, Hr, Zwj][..], true),
     ] {
         assert_eq!(s.shape(input).unwrap(), expected_shape, "shape({input:?})");
         let norm = s.normalize(input).unwrap();
-        assert!(!norm.contains('\u{200D}'), "stray ZWJ in {norm:?}");
+        assert_eq!(
+            norm.contains('\u{200D}'),
+            expect_zwj,
+            "ZWJ expectation for {input:?} -> {norm:?}"
+        );
         assert_eq!(s.shape(&norm).unwrap(), expected_shape);
     }
 
@@ -431,11 +437,30 @@ fn font_shaper_parity_and_visual_form_round_trip_on_hudum_otf() {
             "\u{200D}\u{1840}",
             &[(&[L], Position::Medi), (&[Hr], Position::Medi)],
         ),
-        // Non-broken out-of-scope consonants keep their single borrowed `init._isol` glyph
-        ("\u{182A}", &[(&[B], Position::Init)]),
-        ("\u{182D}\u{180C}", &[(&[G], Position::Init)]),
-        ("\u{182C}\u{180C}", &[(&[G], Position::Init)]),
+        // Cross-unit visual merges: isolated B -> U:isol, isolated G -> I:isol,
+        // medial/final Zr -> Hr:medi, while isolated Zr stays Zr:init.
+        ("\u{182A}", &[(&[U], Position::Isol)]),
+        ("\u{182D}\u{180C}", &[(&[I], Position::Isol)]),
+        ("\u{182C}\u{180C}", &[(&[I], Position::Isol)]),
         ("\u{1841}", &[(&[Zr], Position::Init)]),
+        (
+            "\u{1820}\u{1841}\u{1820}",
+            &[
+                (&[A], Position::Init),
+                (&[A], Position::Medi),
+                (&[Hr], Position::Medi),
+                (&[A], Position::Fina),
+            ],
+        ),
+        (
+            "\u{1820}\u{1841}",
+            &[
+                (&[A], Position::Init),
+                (&[A], Position::Medi),
+                (&[Hr], Position::Medi),
+            ],
+        ),
+        ("\u{200D}\u{1841}", &[(&[Hr], Position::Medi)]),
     ];
 
     for &(input, expected_visual_glyphs) in cases {

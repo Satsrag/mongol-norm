@@ -96,7 +96,7 @@ shaper.canonical_units(["A", "B2"])                    # → ['A', 'O', 'Aa']
 shaper.canonical_positioned_units([
     {"unit": "B", "position": "init"},
     {"unit": "Aa", "position": "isol"},
-])                                                     # → ['B', 'Mvs', 'Aa']
+])                                                     # → ['U', 'Mvs', 'Aa']
 shaper.normalize_written_units(["B", "A", "Aa"])       # → 'ᠪᠠ᠋' [b, a, fvs1] (["B", "Aa"] folds to the same)
 shaper.normalize_positioned_written_units([
     {"unit": "B", "position": "init"},

@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn standalone_i_aa_and_o_aa_contract_to_fina_g_and_b2_across_boundaries() {
-        use WrittenUnit::{Aa, Mvs, Nirugu, Zwj, Zwnj, A, B, H, I, L, O};
+        use WrittenUnit::{Aa, Mvs, Nirugu, Zwj, Zwnj, A, H, I, L, O, P};
         let shaper = Shaper::new(Locale::Mng);
         let cases: &[(&[WrittenUnit], &str)] = &[
             // Standalone chains (C4 → Zwj+G, C3 → Zwj+B2)
@@ -780,8 +780,8 @@ mod tests {
                 "\u{1820}\u{180B}\u{182C}\u{200C}\u{200D}\u{182D}\u{180C}",
             ),
             (
-                &[I, Aa, Zwnj, B],
-                "\u{200D}\u{182D}\u{180C}\u{200C}\u{182A}",
+                &[I, Aa, Zwnj, P],
+                "\u{200D}\u{182D}\u{180C}\u{200C}\u{182B}",
             ),
             (
                 &[O, Aa, Zwnj, Nirugu],

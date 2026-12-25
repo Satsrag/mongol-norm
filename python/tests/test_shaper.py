@@ -383,9 +383,9 @@ class TestShape(unittest.TestCase):
         self.assertEqual(self.s.shape(_mgl("d nirugu mvs nirugu a")), ["T", "Nirugu", "Mvs", "Nirugu", "A"])
         # III.4: the vowel before i is across the MVS.
         self.assertEqual(self.s.shape(_mgl("a mvs nirugu i a")), ["A", "A", "Mvs", "Nirugu", "I", "A"])
-        # III.5: the bowed consonant is across the MVS.
-        self.assertEqual(self.s.shape(_mgl("b mvs nirugu o")), ["B", "Mvs", "Nirugu", "U"])
-        self.assertEqual(self.s.shape(_mgl("b mvs zwj a")), ["B", "Mvs", "Zwj", "A"])
+        # III.5: the bowed consonant is across the MVS (and lone B unifies to U).
+        self.assertEqual(self.s.shape(_mgl("b mvs nirugu o")), ["U", "Mvs", "Nirugu", "U"])
+        self.assertEqual(self.s.shape(_mgl("b mvs zwj a")), ["U", "Mvs", "Zwj", "A"])
         # A second MVS: the a does not follow the consonant's MVS directly (III.2c, III.2f).
         self.assertEqual(self.s.shape(_mgl("a j mvs mvs a")), ["A", "A", "J", "Mvs", "Aa"])
         self.assertEqual(self.s.shape(_mgl("a g mvs mvs a")), ["A", "A", "H", "Mvs", "Aa"])
@@ -1903,11 +1903,19 @@ class TestBorrowedFormZwj(unittest.TestCase):
 
     def test_non_broken_borrowed_consonants_and_zr_stay_without_zwj(self):
         for text, expected_shape, expected_norm in [
-            ("\u182A", ["B"], "\u182A"),
-            ("\u182C\u180C", ["G"], "\u182D\u180C"),
-            ("\u182D\u180C", ["G"], "\u182D\u180C"),
+            ("\u182A", ["U"], "\u1824\u180B"),
+            ("\u182A\u200D", ["U"], "\u1824\u180B"),
+            ("\u200D\u182A\u200D", ["U"], "\u1824\u180B"),
+            ("\u200D\u182A", ["Zwj", "B"], "\u200D\u182A"),
+            ("\u182C\u180C", ["I"], "\u1822\u180B"),
+            ("\u182D\u180C", ["I"], "\u1822\u180B"),
+            ("\u182D\u180C\u200D", ["I"], "\u1822\u180B"),
+            ("\u200D\u182D\u180C\u200D", ["I"], "\u1822\u180B"),
             ("\u1841", ["Zr"], "\u1841"),
-            ("\u1820\u1841", ["A", "A", "Zr"], "\u1820\u180B\u1820\u1841"),
+            ("\u1841\u1820", ["Zr", "A"], "\u1841\u1820\u180C"),
+            ("\u1820\u1841\u1820", ["A", "A", "Hr", "A"], "\u1820\u180B\u1820\u183E\u1820\u180C"),
+            ("\u1820\u1841", ["A", "A", "Hr", "Zwj"], "\u1820\u180B\u1820\u183E\u200D"),
+            ("\u200D\u1841", ["Zwj", "Hr", "Zwj"], "\u200D\u183E\u200D"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(self.s.shape(text), expected_shape)

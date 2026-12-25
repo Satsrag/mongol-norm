@@ -16,6 +16,7 @@ use mongol_norm::{
 };
 use WrittenUnit::{
     Aa, Ch, Cr, Dd, Gx, Hx, Mvs, Nirugu, Zwj, Zwnj, A, B, B2, F, G, H, I, K, K2, L, M, N, O, P, T,
+    U,
 };
 
 fn flatten_details(details: &[TokenDetail]) -> Vec<WrittenUnit> {
@@ -120,7 +121,7 @@ fn all_corpora_and_goldens_align_exact() {
         );
         golden_count += 1;
     }
-    assert_eq!(golden_count, 1988);
+    assert_eq!(golden_count, 1985);
 
     // 4. All 15 phase-trace golden vectors (`mng-phase-trace-v1.json`).
     let trace_golden =
@@ -221,16 +222,17 @@ fn structural_controls_kept_and_dropped() {
     let (lone_zwj, _) = assert_aligned(&shaper, "\u{200D}");
     assert_eq!(written_groups(&lone_zwj), vec![vec![Zwj]]);
 
-    // ZWNJ kept (Z-Keep ligature guard and positional non-equivalence) and dropped.
+    // ZWNJ kept (lone B -> U keeps break because U is not in ISOL_TO_INIT; Z-Keep guard on joined
+    // bowed units; positional non-equivalence) and dropped.
     let (zkeep_plain, _) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1820}\u{180C}");
     assert_eq!(
         written_groups(&zkeep_plain),
-        vec![vec![B], vec![Zwnj], vec![Aa]]
+        vec![vec![U], vec![Zwnj], vec![Aa]]
     );
     let (zkeep_zwj, zkeep_zwj_raw) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{200D}\u{1820}");
     assert_eq!(
         written_groups(&zkeep_zwj),
-        vec![vec![B], vec![Zwnj], vec![], vec![Aa]]
+        vec![vec![U], vec![Zwnj], vec![], vec![Aa]]
     );
     assert_eq!(
         written_groups(&zkeep_zwj_raw),
@@ -253,11 +255,16 @@ fn structural_controls_kept_and_dropped() {
             vec![Aa]
         ]
     );
-    let (zwnj_drop, zwnj_drop_raw) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1822}\u{180B}");
-    assert_eq!(written_groups(&zwnj_drop), vec![vec![B], vec![], vec![I]]);
+    let (zwnj_drop, zwnj_drop_raw) = assert_aligned(&shaper, "\u{182B}\u{200C}\u{1822}\u{180B}");
+    assert_eq!(written_groups(&zwnj_drop), vec![vec![P], vec![], vec![I]]);
     assert_eq!(
         written_groups(&zwnj_drop_raw),
-        vec![vec![B], vec![Zwnj], vec![I]]
+        vec![vec![P], vec![Zwnj], vec![I]]
+    );
+    let (zwnj_b_i, _) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1822}\u{180B}");
+    assert_eq!(
+        written_groups(&zwnj_b_i),
+        vec![vec![U], vec![Zwnj], vec![I]]
     );
     let (zwnj_pos, _) = assert_aligned(&shaper, "\u{1820}\u{1828}\u{200C}\u{1820}");
     assert_eq!(
@@ -315,7 +322,7 @@ fn repeated_and_mixed_controls_keep_first_merged_token() {
         assert_aligned(&shaper, "\u{182A}\u{200C}\u{200C}\u{1820}\u{180C}");
     assert_eq!(
         written_groups(&zwnj2_zkeep),
-        vec![vec![B], vec![Zwnj], vec![], vec![Aa]]
+        vec![vec![U], vec![Zwnj], vec![], vec![Aa]]
     );
     assert_eq!(
         written_groups(&zwnj2_zkeep_raw),
@@ -440,8 +447,33 @@ fn expand_rules_e1_through_e9_attribute_units_to_source_token() {
     assert_eq!(e6_ng[1].written, vec![A, I, Aa]);
     assert_eq!(e6_ng_raw[1].written, vec![A, G]);
 
-    let (g_isol, _) = assert_aligned(&shaper, "\u{182D}\u{180C}");
-    assert_eq!(written_groups(&g_isol), vec![vec![G]]);
+    let (g_isol, g_isol_raw) = assert_aligned(&shaper, "\u{182D}\u{180C}");
+    assert_eq!(written_groups(&g_isol), vec![vec![I]]);
+    assert_eq!(written_groups(&g_isol_raw), vec![vec![G]]);
+
+    let (b_isol, b_isol_raw) = assert_aligned(&shaper, "\u{182A}");
+    assert_eq!(written_groups(&b_isol), vec![vec![U]]);
+    assert_eq!(written_groups(&b_isol_raw), vec![vec![B]]);
+
+    let (zr_medi, zr_medi_raw) = assert_aligned(&shaper, "\u{1820}\u{1841}\u{1820}");
+    assert_eq!(
+        written_groups(&zr_medi),
+        vec![vec![A, A], vec![WrittenUnit::Hr], vec![A]]
+    );
+    assert_eq!(
+        written_groups(&zr_medi_raw),
+        vec![vec![A, A], vec![WrittenUnit::Zr], vec![A]]
+    );
+
+    let (zr_fina, zr_fina_raw) = assert_aligned(&shaper, "\u{1820}\u{1841}");
+    assert_eq!(
+        written_groups(&zr_fina),
+        vec![vec![A, A], vec![WrittenUnit::Hr, Zwj]]
+    );
+    assert_eq!(
+        written_groups(&zr_fina_raw),
+        vec![vec![A, A], vec![WrittenUnit::Zr]]
+    );
 
     // E7: B2 -> O Aa in all positions (including lone Zwj+B2 and medial B2).
     let (e7_nir, e7_nir_raw) = assert_aligned(&shaper, "\u{180A}\u{182A}\u{180B}");
@@ -509,7 +541,7 @@ fn expand_rules_e1_through_e9_attribute_units_to_source_token() {
     let (e9_after_zwnj, e9_after_zwnj_raw) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1821}");
     assert_eq!(
         written_groups(&e9_after_zwnj),
-        vec![vec![B], vec![Zwnj], vec![A, Aa]]
+        vec![vec![U], vec![Zwnj], vec![A, Aa]]
     );
     assert_eq!(
         written_groups(&e9_after_zwnj_raw),

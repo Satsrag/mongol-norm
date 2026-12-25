@@ -36,13 +36,14 @@ After raw shaping, public shape (`Shaper::shape`, `Shaper::shape_detailed`, `Fon
 expansion** pipeline:
 
 ```text
-Shaping:       raw ─► expand (E1–E9) ─► canonical_controls
+Shaping:       raw ─► expand (E1–E13) ─► canonical_controls
 Normalization: shape ─► contract (C1–C4) ─► encode & verify (unchanged MNG.normalize.json)
 ```
 
-First, `expand` runs once over the raw written-unit sequence and expands all nine visual duplicate
-classes (`E1–E9`: `Dd`, `Cr`, medial `H`, medial `Hx`, final `G`, all-position `B2`,
-`<bowed> [Zwj*] Aa:fina`, and standalone `A:isol`). Next, `canonical_controls` runs complete
+First, `expand` runs once over the raw written-unit sequence and applies all thirteen visual
+equivalence rules (`E1–E13`: `Dd`, `Cr`, medial `H`, medial `Hx`, final `G`, all-position `B2`,
+`<bowed> [Zwj*] Aa:fina`, standalone `A:isol`, lone `B → U`, lone `G → I`, `Zr:medi → Hr`, and
+`Zr:fina → Hr Zwj`). Next, `canonical_controls` runs complete
 control rounds: merge consecutive identical `Zwj`, `Zwnj`, and `Mvs`; run the complete ZWJ filter;
 then scan ZWNJs once from left to right. Repeat until a complete round makes no change. Each
 changing round removes at least one control, so finite inputs terminate, and no post-control
@@ -105,10 +106,10 @@ one such unit.
 | `Zwj Zwj` | one copy (then judged like a single one) |
 | next to a `Nirugu`, either side | dropped — the nirugu already joins |
 | between two letter units (segment interior) | dropped |
-| segment-initial (word start or directly after an `Mvs` or `Zwnj`) before `U` + more letters (`U:medi` → `U:init`) | dropped for `B C Ch D F G Gx I K K2 O P R Rh S Sh T W Y Z Zr` |
-| segment-initial before a lone `U` (`U:fina` → `U:isol`) | dropped for `Aa I U Zr` |
-| segment-final (word end or directly before an `Mvs` or `Zwnj`) after letters + `U` (`U:medi` → `U:fina`) | dropped for `O Zr` |
-| segment-final after a lone `U` (`U:init` → `U:isol`) | dropped for `B C Ch D F G Gx H Hx K K2 L M N P R Rh S Sh T W Y Z Zr` |
+| segment-initial (word start or directly after an `Mvs` or `Zwnj`) before `U` + more letters (`U:medi` → `U:init`) | dropped for `B C Ch D F G Gx I K K2 O P R Rh S Sh T W Y Z` |
+| segment-initial before a lone `U` (`U:fina` → `U:isol`) | dropped for `Aa I U` |
+| segment-final (word end or directly before an `Mvs` or `Zwnj`) after letters + `U` (`U:medi` → `U:fina`) | dropped for `O` |
+| segment-final after a lone `U` (`U:init` → `U:isol`) | dropped for `C Ch D F Gx H Hx K K2 L M N P R Rh S Sh T W Y Z Zr` |
 | no letter unit on either side (`Zwj Mvs…`, `…Mvs Zwj`, `Mvs Zwj Mvs`, and the `Zwnj` equivalents) | dropped — it has nothing to join |
 | a lone `Zwj` | kept (it is the whole shape) |
 
@@ -217,9 +218,9 @@ All nine are unified in `shape` strictly by **expansion** (1 → 2, never mergin
 [`written-units.md`](written-units.md) for the complete catalog of which `WrittenUnit` variants can
 and cannot appear in `shape()`.
 
-### `expand` (E1–E9, single pass before `canonical_controls`)
+### `expand` (E1–E13, single pass before `canonical_controls`)
 
-| Rule | Duplicate | Expands to | Condition | Witness pair |
+| Rule | Source | Rewrites to | Condition | Witness pair |
 |---|---|---|---|---|
 | E1 | `Dd:medi` | `O:medi A:medi` | Always (`Dd` only occurs at `medi` / `fina`) | `ᠣᠳᠪᠣ` / `ᠠ᠋ᠣᠣᠠᠪᠣ᠋` `[a, fvs1, o, o, a, b, o, fvs1]` |
 | E2 | `Dd:fina` | `O:medi A:fina` | Always | `ᠠᠷᠠᠳ` / `ᠠᠷᠠᠤᠠ` |
@@ -230,6 +231,10 @@ and cannot appear in `shape()`.
 | E7 | `B2`      | `O Aa`          | All positions (including lone `Zwj+B2` → `O Aa`) | `᠊ᠪ᠋` `[nirugu, b, fvs1]` / `᠊ᠤᠠ᠋` `[nirugu, u, a, fvs1]`, `‍ᠪ᠋` `[zwj, b, fvs1]` / `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]` |
 | E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final `Aa` (`pad_right == 0`), preceded by `<bowed>` directly in the same chain or across `Zwj+` only (never crossing `Nirugu`/`Mvs`/`Zwnj`) | `ᠪᠠ` / `ᠪᠠᠠ᠋` `[b, a, a, fvs1]` / `ᠪ‍ᠠ᠋` `[b, zwj, a, fvs1]` |
 | E9 | `A:isol`  | `A Aa`          | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | `ᠡ` / `ᠡᠠ᠋` `[e, a, fvs1]` |
+| E10 | Lone `B` (`[B]`, `[B Zwj+]`, `[Zwj+ B Zwj+]`) | `U` | Lone `B` in its segment (bounded by word edge / `Mvs` / `Zwnj`, never `Nirugu`; keeps tailed `[Zwj+ B]` and joined `B:init`/`B:medi`) | `ᠪ` / `ᠪ‍` / `‍ᠪ‍` / `ᠤ᠋` `[u, fvs1]` |
+| E11 | Lone `G` (`[G]`, `[G Zwj+]`, `[Zwj+ G Zwj+]`) | `I` | Lone `G` in its segment (bounded by word edge / `Mvs` / `Zwnj`, never `Nirugu`; `[Zwj+ G]` expands via E6; keeps joined `G:init`/`G:medi`) | `ᠭ᠌` `[g, fvs2]` / `ᠬ᠌` `[h, fvs2]` / `ᠢ᠋` `[i, fvs1]` |
+| E12 | `Zr:medi` | `Hr` | `medi` only; keep `Zr:isol` and `Zr:init` | `ᠠᡁᠠ` / `ᠠᠾᠠ` |
+| E13 | `Zr:fina` | `Hr Zwj` | All `fina` positions (including lone `Zwj+Zr`); visually medial-hook `Hr`, distinct from long-tailed `Hr:fina` | `ᠠᡁ` / `ᠠᠾ‍`, `‍ᡁ` / `‍ᠾ‍` |
 
 ### `contract` (C1–C4, called only by normalization)
 
@@ -372,9 +377,10 @@ The exact canonical selection policy is frozen as **`mng-canonical/7`**. It is a
 `MNG.normalize.json`. Applications that persist normalized search/index keys should store this
 version alongside them and rebuild those keys if a future release changes it.
 
-**`mng-canonical/7` preserves borrowed positional glyph outlines by emitting virtual edge `Zwj`
-padding before `expand(E1–E9) → canonical_controls` whenever a glyph's visual `form` joins on a
-side where its `joining` slot does not:**
+**`mng-canonical/7` preserves borrowed positional glyph outlines (emitting virtual edge `Zwj`
+padding before `expand(E1–E13) → canonical_controls` whenever a glyph's visual `form` joins on a
+side where its `joining` slot does not) and adds cross-unit visual equivalence unifications
+(`B:isol → U`, `G:isol → I`, `Zr:medi → Hr`, `Zr:fina → Hr Zwj`):**
 - Isolated `ᠨ᠋` (`[n, fvs1]`, `u1828.A.init._isol`) preserves `A:init` as `A Zwj` (`"ᠠ᠋‍"`
   `[a, fvs1, zwj]`) instead of expanding through `A:isol` to tailed `A Aa`.
 - Isolated `ᠵ` (`[j]`, `u1835.I.init._isol`) and `ᠶ᠋` (`[y, fvs1]`, `u1836.I.init._isol`)
@@ -387,12 +393,21 @@ side where its `joining` slot does not:**
 - Isolated `ᠾ` (`u183E.AHr.init._isol`), isolated `ᡀ` (`u1840.LHr.init._isol`), and word-final
   `ᡀ` (`u1840.LHr.medi._fina`) preserve medial `Hr:medi` with trailing `Zwj` (`A Hr Zwj`,
   `L Hr Zwj`, `… L Hr Zwj`) instead of normalizing into long-tailed `Hr:fina`.
-- Single-unit consonant `init._isol` glyphs (`B`, `G`, `N`, …), `Zr`, and `Cr` (expanded to `O O`
-  by E5) drop any equivalent virtual `Zwj` in `canonical_controls` and keep their existing shapes
-  without stray `Zwj`.
-- In `tests/golden/mng-canonical-v1.jsonl`, 9 borrowed-form corpus shapes update to carry their
-  required `Zwj` and 2 newly distinct groups separate (`A Zwj` for `ᠨ᠋` and `I Zwj` for `ᠵ`/`ᠶ᠋`),
-  bringing the corpus golden count from 1,986 to 1,988. `shape_raw`, `shape_detailed_raw`, and
+- Lone `B` (`"ᠪ"`, `"ᠪ‍"`, `"‍ᠪ‍"`, and ZWNJ/NNBSP-isolated `"ᠪ"`) unifies into `U` (`"ᠤ᠋"`
+  `[u, fvs1]`), matching `U:isol | B:init | B:medi | U:fina` while leaving joined `B:init`/`B:medi`
+  and tailed `B:fina` (`"ᠠᠪ"`, `"‍ᠪ"`) untouched.
+- Lone `G` (`"ᠬ᠌"`, `"ᠭ᠌"`, `"ᠭ᠌‍"`, `"‍ᠭ᠌‍"`, and ZWNJ/NNBSP-isolated `"ᠬ᠌"`/`"ᠭ᠌"`) unifies into `I`
+  (`"ᠢ᠋"` `[i, fvs1]`), matching `I:isol | G:init | G:medi | I:fina` with zero collision against
+  `[I, Zwj]` (`"ᠵ"`/`"ᠶ᠋"`), while joined `G:init`/`G:medi` stay `G` and `G:fina` expands to `I Aa`.
+- Medial `Zr` (`"ᠠᡁᠠ"`, `"᠊ᡁ᠊"`, `"‍ᡁᠠ"`) merges into `Hr` (`[A, A, Hr, A]`, identical to `"ᠠᠾᠠ"`),
+  and final `Zr` (`"ᠠᡁ"`, `"᠊ᡁ"`, `"‍ᡁ"`) merges into medial-hook `Hr Zwj` (`[A, A, Hr, Zwj]`,
+  identical to `"ᠠᠾ‍"` and distinct from long-tailed `"ᠠᠾ"`), while isolated/initial `Zr` (`"ᡁ"`,
+  `"ᡁᠠ"`) stay `Zr`.
+- Remaining single-unit consonant `init._isol` glyphs (`N`, `P`, …) and `Cr` (expanded to `O O`
+  by E5) drop any equivalent virtual `Zwj` in `canonical_controls` without stray `Zwj`.
+- In `tests/golden/mng-canonical-v1.jsonl`, the 1,986 `/6` groups become 1,985 groups under `/7`
+  (+2 separated borrowed-form groups `A Zwj` and `I Zwj`, −3 merged groups from `B:isol → U`,
+  `G:isol → I`, and `Nirugu Zr → Nirugu Hr Zwj`). `shape_raw`, `shape_detailed_raw`, and
   `trace().written_by_token` remain pure UTN #57 / GB/T 25914-2023 raw written units.
 
 **Migration:** rebuild persisted keys for texts containing isolated `ᠨ᠋` `[n, fvs1]`, isolated

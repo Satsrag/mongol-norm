@@ -79,18 +79,19 @@ fn fixture_has_frozen_unique_cardinality() {
     // 1993 raw groups: four duplicate pairs merge (including `Cr` -> `O O`), two redundant-ZWJ
     // pairs (`A A R A Zwj O A` / `A A R A O A`, `Zwj O A` / `O A`), /5 merges the repeated-MVS
     // `S A R Mvs Mvs Mvs Aa` group with `S A R Mvs Aa` (1986), and /7 separates borrowed-form
-    // isolated `ᠨ\u{180B}` (`[A, Zwj]`) from `A:isol` (`[A, Aa]`) and isolated `ᠵ`/`ᠶ\u{180B}`
-    // (`[I, Zwj]`) from `I:isol` (`[I]`) (1988). `H A D A Aa` and `H A D Aa` remain distinct:
-    // `D` is not a bowed written unit, so deleting that `A` would lose a tooth.
-    assert_eq!(vectors.len(), 1988);
+    // isolated `ᠨ\u{180B}` (`[A, Zwj]`) and `ᠵ`/`ᠶ\u{180B}` (`[I, Zwj]`) (+2) while merging
+    // `B:isol -> U`, `G:isol -> I`, and `Nirugu Zr -> Nirugu Hr Zwj` (-3), yielding 1985 groups.
+    // `H A D A Aa` and `H A D Aa` remain distinct: `D` is not a bowed written unit, so deleting
+    // that `A` would lose a tooth.
+    assert_eq!(vectors.len(), 1985);
     let ids: Vec<String> = vectors
         .iter()
         .map(|v| v.index("id").as_str().to_owned())
         .collect();
-    let expected: Vec<String> = (1..=1988).map(|i| format!("shape-{i:04}")).collect();
+    let expected: Vec<String> = (1..=1985).map(|i| format!("shape-{i:04}")).collect();
     assert_eq!(ids, expected);
     let shapes: HashSet<Vec<String>> = vectors.iter().map(|v| v.index("shape").strings()).collect();
-    assert_eq!(shapes.len(), 1988);
+    assert_eq!(shapes.len(), 1985);
 }
 
 #[test]

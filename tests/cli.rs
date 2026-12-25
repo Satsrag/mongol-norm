@@ -63,12 +63,15 @@ fn zwnj_normalization_accepts_text_and_both_unit_spellings() {
     ] {
         let output = run(&[command, input], None);
         assert_eq!(output.code, 0, "{}", output.stderr);
-        assert_eq!(output.stdout, format!("{}\n", mgl("b")));
+        assert_eq!(output.stdout, format!("{}\n", mgl("u fvs1")));
     }
     let input = format!("Hello {text}\na\u{200C}b\n");
     let output = run(&["normalize-text", "--batch", "-"], Some(&input));
     assert_eq!(output.code, 0, "{}", output.stderr);
-    assert_eq!(output.stdout, format!("Hello {}\na\u{200C}b\n", mgl("b")));
+    assert_eq!(
+        output.stdout,
+        format!("Hello {}\na\u{200C}b\n", mgl("u fvs1"))
+    );
 }
 
 #[test]
@@ -200,11 +203,14 @@ fn test_compact_pascal_case_units() {
             .unwrap(),
         [WrittenUnit::A, WrittenUnit::A, WrittenUnit::Zwj]
     );
-    // A redundant joiner in the request is folded away: a lone `B` is the same shape joined
-    // onward or not, so `BZwj` encodes as bare `b`.
+    // A redundant joiner in the request is folded away: lone `B+Zwj` unifies to `U` (`u+FVS1`),
+    // while lone `P+Zwj` encodes as bare `p`.
     let output = run(&["normalize-written-units", "BZwj"], None);
     assert_eq!(output.code, 0, "{}", output.stderr);
-    assert_eq!(output.stdout, "\u{182A}\n");
+    assert_eq!(output.stdout, "\u{1824}\u{180B}\n");
+    let output = run(&["normalize-written-units", "PZwj"], None);
+    assert_eq!(output.code, 0, "{}", output.stderr);
+    assert_eq!(output.stdout, "\u{182B}\n");
 }
 
 #[test]

@@ -15,18 +15,18 @@ use WrittenUnit::{
 
 /// Right neighbor `… Zwnj U X…` → `… U X…` (`U:init` → `U:medi`).
 pub(crate) const INIT_TO_MEDI: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
+    B, C, Ch, D, F, G, Gx, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
 /// Left neighbor `…X U Zwnj …` → `…X U …` (`U:fina` → `U:medi`).
-pub(crate) const FINA_TO_MEDI: &[WrittenUnit] = &[O, Zr];
+pub(crate) const FINA_TO_MEDI: &[WrittenUnit] = &[O];
 
 /// Right neighbor `… Zwnj U` with `U` alone on the right → `… U` (`U:isol` → `U:fina`).
-pub(crate) const ISOL_TO_FINA: &[WrittenUnit] = &[Aa, I, U, Zr];
+pub(crate) const ISOL_TO_FINA: &[WrittenUnit] = &[Aa, I, U];
 
 /// Left neighbor `U Zwnj …` with `U` alone on the left → `U …` (`U:isol` → `U:init`).
 pub(crate) const ISOL_TO_INIT: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, H, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
+    C, Ch, D, F, Gx, H, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
 ];
 
 /// Remove redundant `Zwnj` units in one left-to-right scan, without revisiting kept breaks.
@@ -166,11 +166,11 @@ mod tests {
             (&[B, Aa, Zwnj], &[B, Aa]),
             (&[A, O, Zwnj, O, A], &[A, O, O, A]),
             (&[A, N, Zwnj, A, A], &[A, N, Zwnj, A, A]),
-            (&[B, Zwnj, I], &[B, I]),
-            (&[B, Zwnj, A], &[B, Zwnj, A]),
+            (&[P, Zwnj, I], &[P, I]),
+            (&[P, Zwnj, A], &[P, Zwnj, A]),
             (&[A, Zwj, Zwnj, I], &[A, Zwj, I]),
             (&[A, Zwj, Zwnj, A], &[A, Zwj, Zwnj, A]),
-            (&[B, Zwnj, Zwj, A], &[B, Zwj, A]),
+            (&[P, Zwnj, Zwj, A], &[P, Zwj, A]),
             (&[A, Zwnj, Zwj, A], &[A, Zwnj, Zwj, A]),
             (&[N, Zwnj, Nirugu], &[N, Nirugu]),
             (&[A, Zwnj, Nirugu], &[A, Zwnj, Nirugu]),
@@ -185,9 +185,12 @@ mod tests {
             (&[Zwnj], &[Zwnj]),
             (&[Mvs, Zwnj, Mvs], &[Mvs, Mvs]),
             (&[Nirugu, Zwnj, Nirugu], &[Nirugu, Nirugu]),
-            (&[N, Zwnj, B, Zwnj, I], &[N, Zwnj, B, I]),
+            (&[N, Zwnj, P, Zwnj, I], &[N, Zwnj, P, I]),
             (&[Nirugu, Zwnj, Zwj, A], &[Nirugu, Zwj, A]),
             (&[A, Zwj, Zwnj, Nirugu], &[A, Zwj, Nirugu]),
+            (&[Zr, Zwnj, I], &[Zr, I]),
+            (&[A, O, Zwnj, Zr, A], &[A, O, Zwnj, Zr, A]),
+            (&[N, Zwnj, Zr], &[N, Zwnj, Zr]),
         ];
         for &(input, expected) in cases {
             let actual = drop_redundant_zwnj(input);
@@ -238,7 +241,13 @@ mod tests {
     #[test]
     fn equivalent_paths_are_per_letter_and_do_not_guess_missing_edges() {
         use Position::{Fina, Init, Isol, Medi};
-        assert!(equivalent(B, Isol, Medi)); // isol -> init -> medi
+        assert!(equivalent(P, Isol, Medi)); // isol -> init -> medi
+        assert!(equivalent(B, Init, Medi));
+        assert!(!equivalent(B, Isol, Init)); // B:isol handled in expand (E10)
+        assert!(!equivalent(G, Isol, Init)); // G:isol handled in expand (E11)
+        assert!(equivalent(Zr, Isol, Init));
+        assert!(!equivalent(Zr, Init, Medi)); // Zr:medi handled in expand (E12)
+        assert!(!equivalent(Zr, Isol, Fina)); // Zr:fina handled in expand (E13)
         assert!(!equivalent(N, Isol, Medi)); // N lacks init -> medi
         assert!(!equivalent(A, Isol, Init));
         assert!(equivalent(A, Isol, Isol));

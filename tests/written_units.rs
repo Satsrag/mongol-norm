@@ -277,14 +277,27 @@ fn test_canonical_units_public_api() {
         // Lone Zwj+G / Zwj+B2 expand unconditionally and drop the now-redundant leading Zwj
         (&[Zwj, G], &[I, Aa]),
         (&[Zwj, B2], &[O, Aa]),
-        // Control canonicalization + duplicate interaction + Z-Keep tooth-forming ligature guard
+        // Control canonicalization + duplicate interaction + cross-unit merges + Z-Keep guard
         (&[L, I, Zwj, Aa], &[L, I, Aa]),
         (&[B, Zwj, Aa], &[B, A, Aa]),
-        (&[B, Zwnj, Aa], &[B, Zwnj, Aa]),
+        (&[B, Zwnj, Aa], &[WrittenUnit::U, Zwnj, Aa]),
+        (&[G, Zwnj, Aa], &[I, Zwnj, Aa]),
         (&[A, B, Zwj, Zwnj, Aa], &[A, B, Zwj, Zwnj, Aa]),
-        (&[B, Zwnj, Zwj, Aa], &[B, Zwnj, Aa]),
-        (&[N, Zwnj, B, Zwnj, I], &[N, B, I]),
+        (&[B, Zwnj, Zwj, Aa], &[WrittenUnit::U, Zwnj, Aa]),
+        (&[N, Zwnj, B, Zwnj, I], &[N, WrittenUnit::U, Zwnj, I]),
         (&[Mvs, Zwnj, Mvs], &[Mvs]),
+        (&[B], &[WrittenUnit::U]),
+        (&[B, Zwj], &[WrittenUnit::U]),
+        (&[Zwj, B, Zwj], &[WrittenUnit::U]),
+        (&[Zwj, B], &[Zwj, B]),
+        (&[G], &[I]),
+        (&[G, Zwj], &[I]),
+        (&[Zwj, G, Zwj], &[I]),
+        (&[WrittenUnit::Zr], &[WrittenUnit::Zr]),
+        (&[WrittenUnit::Zr, Zwj], &[WrittenUnit::Zr]),
+        (&[A, WrittenUnit::Zr, A], &[A, WrittenUnit::Hr, A]),
+        (&[A, WrittenUnit::Zr], &[A, WrittenUnit::Hr, Zwj]),
+        (&[Zwj, WrittenUnit::Zr], &[Zwj, WrittenUnit::Hr, Zwj]),
     ];
 
     for &(raw, expected) in cases {

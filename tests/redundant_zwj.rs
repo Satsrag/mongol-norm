@@ -223,19 +223,27 @@ fn word_final_zwj_follows_the_reviewed_table() {
 
 #[test]
 fn word_final_zwj_after_a_lone_consonant_is_dropped() {
-    // A consonant's isolated form is its initial unit, so `b ZWJ` is bare `b`.
+    // A consonant's isolated form is its initial unit, so `letter ZWJ` is bare `letter`
+    // (with lone `B` unifying into `U`: `u+FVS1`).
     for letter in [B, L, N, S, T] {
         assert_same_word(&format!("{letter}{ZWJ}"), letter);
         assert!(!shape(&format!("{letter}{ZWJ}")).contains(&"Zwj".to_owned()));
     }
-    assert_eq!(shaper().normalize(&format!("{B}{ZWJ}")).unwrap(), B);
+    assert_eq!(
+        shaper().normalize(&format!("{B}{ZWJ}")).unwrap(),
+        "\u{1824}\u{180B}"
+    );
+    assert_eq!(shaper().normalize(&format!("{L}{ZWJ}")).unwrap(), L);
 }
 
 #[test]
 fn both_edges_resolve_to_a_fixed_point() {
-    // Leading first (B:medi ≡ B:init), then — now a lone B:init — the trailing one.
+    // Lone `ZWJ B ZWJ` unifies to `U` (identical to bare `b` and `u+FVS1`);
+    // lone `ZWJ P ZWJ` resolves to `P` via leading then trailing ZWJ drop.
     assert_same_word(&format!("{ZWJ}{B}{ZWJ}"), B);
-    assert_eq!(shape(&format!("{ZWJ}{B}{ZWJ}")), ["B"]);
+    assert_eq!(shape(&format!("{ZWJ}{B}{ZWJ}")), ["U"]);
+    assert_same_word(&format!("{ZWJ}\u{182B}{ZWJ}"), "\u{182B}");
+    assert_eq!(shape(&format!("{ZWJ}\u{182B}{ZWJ}")), ["P"]);
     assert_eq!(shape(&format!("{ZWJ}{A}{ZWJ}")), ["Zwj", "A", "Zwj"]);
 }
 
@@ -248,8 +256,10 @@ fn normalize_written_units_folds_redundant_zwj_like_shape() {
     for (spelled, folded) in [
         (vec![W::L, W::I, W::Zwj, W::Aa], vec![W::L, W::I, W::Aa]),
         (vec![W::Zwj, W::B, W::Aa], vec![W::B, W::A, W::Aa]),
-        (vec![W::B, W::Zwj], vec![W::B]),
-        (vec![W::Zwj, W::B, W::Zwj], vec![W::B]),
+        (vec![W::B, W::Zwj], vec![W::U]),
+        (vec![W::Zwj, W::B, W::Zwj], vec![W::U]),
+        (vec![W::P, W::Zwj], vec![W::P]),
+        (vec![W::Zwj, W::P, W::Zwj], vec![W::P]),
         (
             vec![W::Nirugu, W::Zwj, W::L, W::A],
             vec![W::Nirugu, W::L, W::A],

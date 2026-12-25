@@ -69,18 +69,18 @@ use WrittenUnit::{
 
 /// Segment-initial `Zwj U X…` → `U X…` (`U:medi` ≡ `U:init`); at the start of the word or after an MVS.
 pub(crate) const INITIAL_BEFORE_LETTER: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
+    B, C, Ch, D, F, G, Gx, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
 /// Segment-initial `Zwj U` with `U` alone in its segment → `U` (`U:fina` ≡ `U:isol`).
-pub(crate) const INITIAL_ALONE: &[WrittenUnit] = &[Aa, I, U, Zr];
+pub(crate) const INITIAL_ALONE: &[WrittenUnit] = &[Aa, I, U];
 
 /// Segment-final `…X U Zwj` → `…X U` (`U:medi` ≡ `U:fina`); at the end of the word or before an MVS.
-pub(crate) const FINAL_AFTER_LETTER: &[WrittenUnit] = &[O, Zr];
+pub(crate) const FINAL_AFTER_LETTER: &[WrittenUnit] = &[O];
 
 /// Segment-final `U Zwj` with `U` alone in its segment → `U` (`U:init` ≡ `U:isol`).
 pub(crate) const FINAL_ALONE: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, H, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
+    C, Ch, D, F, Gx, H, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
 ];
 
 /// Remove every redundant `Zwj` from a written-unit sequence (see the module docs).
@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(drop(&[A, Mvs, Zwj, N, A]), [A, Mvs, Zwj, N, A]); // N:medi ≠ N:init
         assert_eq!(drop(&[A, Mvs, Zwj, Aa]), [A, Mvs, Aa]); // lone: Aa:fina ≡ Aa:isol
         assert_eq!(drop(&[A, Mvs, Zwj, A]), [A, Mvs, Zwj, A]); // lone: A:fina ≠ the suffix a
-        assert_eq!(drop(&[A, Mvs, Zwj, B, Zwj, Mvs, Aa]), [A, Mvs, B, Mvs, Aa]);
+        assert_eq!(drop(&[A, Mvs, Zwj, P, Zwj, Mvs, Aa]), [A, Mvs, P, Mvs, Aa]);
         // fixed point
     }
 
@@ -221,10 +221,10 @@ mod tests {
     fn zwj_before_mvs_is_segment_final() {
         assert_eq!(drop(&[A, L, Zwj, Mvs, Aa]), [A, L, Zwj, Mvs, Aa]); // L:medi ≠ L:fina
         assert_eq!(drop(&[A, O, Zwj, Mvs, Aa]), [A, O, Mvs, Aa]); // O:medi ≡ O:fina
-        assert_eq!(drop(&[B, Zwj, Mvs, Aa]), [B, Mvs, Aa]); // lone: B:init ≡ B:isol
+        assert_eq!(drop(&[P, Zwj, Mvs, Aa]), [P, Mvs, Aa]); // lone: P:init ≡ P:isol
         assert_eq!(drop(&[A, Zwj, Mvs, Aa]), [A, Zwj, Mvs, Aa]); // lone: A:init ≠ A:isol
-        assert_eq!(drop(&[Mvs, B, Zwj, Mvs, Aa]), [Mvs, B, Mvs, Aa]); // lone between two MVS
-        assert_eq!(drop(&[Zwj, B, Zwj, Mvs, Aa]), [B, Mvs, Aa]); // fixed point, as at a word end
+        assert_eq!(drop(&[Mvs, P, Zwj, Mvs, Aa]), [Mvs, P, Mvs, Aa]); // lone between two MVS
+        assert_eq!(drop(&[Zwj, P, Zwj, Mvs, Aa]), [P, Mvs, Aa]); // fixed point, as at a word end
     }
 
     #[test]
@@ -250,16 +250,19 @@ mod tests {
     fn word_final_zwj_follows_the_reviewed_table() {
         assert_eq!(drop(&[A, A, Zwj]), [A, A, Zwj]); // A:medi ≠ A:fina
         assert_eq!(drop(&[A, O, Zwj]), [A, O]); // O:medi ≡ O:fina
-        assert_eq!(drop(&[B, Zwj]), [B]); // lone: B:init ≡ B:isol
+        assert_eq!(drop(&[P, Zwj]), [P]); // lone: P:init ≡ P:isol
+        assert_eq!(drop(&[Zr, Zwj]), [Zr]); // lone: Zr:init ≡ Zr:isol
+        assert_eq!(drop(&[B, Zwj]), [B, Zwj]); // B:isol handled in expand (E10)
+        assert_eq!(drop(&[G, Zwj]), [G, Zwj]); // G:isol handled in expand (E11)
         assert_eq!(drop(&[A, Zwj]), [A, Zwj]); // lone: A:init ≠ A:isol
-        assert_eq!(drop(&[Mvs, B, Zwj]), [Mvs, B]); // lone after MVS
+        assert_eq!(drop(&[Mvs, P, Zwj]), [Mvs, P]); // lone after MVS
         assert_eq!(drop(&[Nirugu, B, Zwj]), [Nirugu, B, Zwj]); // joined-left B is medi
     }
 
     #[test]
     fn both_edges_resolve_to_a_fixed_point() {
-        // Leading joiner first (B:medi ≡ B:init), then the trailing one (B:init ≡ B:isol).
-        assert_eq!(drop(&[Zwj, B, Zwj]), [B]);
+        // Leading joiner first (P:medi ≡ P:init), then the trailing one (P:init ≡ P:isol).
+        assert_eq!(drop(&[Zwj, P, Zwj]), [P]);
         // A keeps both.
         assert_eq!(drop(&[Zwj, A, Zwj]), [Zwj, A, Zwj]);
         // O: leading drops (O:medi ≡ O:init); then `O Zwj` is a lone O:init, not equivalent.
@@ -269,7 +272,7 @@ mod tests {
     #[test]
     fn zwnj_is_a_segment_edge_for_the_zwj_rules() {
         // Before a ZWNJ: the word-final question.
-        assert_eq!(drop(&[B, Zwj, Zwnj, A, A]), [B, Zwnj, A, A]); // lone: B:init ≡ B:isol
+        assert_eq!(drop(&[P, Zwj, Zwnj, A, A]), [P, Zwnj, A, A]); // lone: P:init ≡ P:isol
         assert_eq!(drop(&[A, Zwj, Zwnj, B]), [A, Zwj, Zwnj, B]); // lone: A:init ≠ A:isol
         assert_eq!(drop(&[A, O, Zwj, Zwnj, B]), [A, O, Zwnj, B]); // O:medi ≡ O:fina
         assert_eq!(drop(&[A, L, Zwj, Zwnj, B]), [A, L, Zwj, Zwnj, B]); // L:medi ≠ L:fina
@@ -279,7 +282,7 @@ mod tests {
         assert_eq!(drop(&[A, Zwnj, Zwj, Aa]), [A, Zwnj, Aa]); // lone: Aa:fina ≡ Aa:isol
         assert_eq!(drop(&[A, Zwnj, Zwj, A]), [A, Zwnj, Zwj, A]); // lone: A:fina ≠ the suffix a
                                                                  // A ZWNJ counts as the far edge when deciding "alone".
-        assert_eq!(drop(&[Zwnj, B, Zwj, Zwnj]), [Zwnj, B, Zwnj]); // lone B between two breaks
+        assert_eq!(drop(&[Zwnj, P, Zwj, Zwnj]), [Zwnj, P, Zwnj]); // lone P between two breaks
         assert_eq!(drop(&[Zwj, B, Zwnj, A]), [Zwj, B, Zwnj, A]); // lone: B:fina ≠ B:isol
                                                                  // No letter beside it.
         assert_eq!(drop(&[Zwj, Zwnj, N, A]), [Zwnj, N, A]);

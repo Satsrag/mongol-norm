@@ -24,28 +24,28 @@ fn assert_units(shaper: &Shaper, input: &str, expected: &str) -> String {
 #[test]
 fn all_ordered_control_pairs_alone_and_between_letters() {
     let shaper = Shaper::new(Locale::Mng);
-    // B:isol ↔ init and I:isol ↔ fina are both reviewed equivalences. They let the
+    // P:isol ↔ init and I:isol ↔ fina are both reviewed equivalences. They let the
     // same pair exercise letter-position checks as well as the control-only rules.
     for (pair, alone, between) in [
-        ("Zwj+Zwj", "Zwj", "B+I"),
-        ("Zwj+Zwnj", "Zwnj", "B+I"),
-        ("Zwj+Mvs", "Mvs", "B+Mvs+I"),
-        ("Zwj+Nirugu", "Nirugu", "B+Nirugu+I"),
-        ("Zwnj+Zwj", "Zwnj", "B+I"),
-        ("Zwnj+Zwnj", "Zwnj", "B+I"),
-        ("Zwnj+Mvs", "Mvs", "B+Mvs+I"),
-        ("Zwnj+Nirugu", "Nirugu", "B+Nirugu+I"),
-        ("Mvs+Zwj", "Mvs", "B+Mvs+I"),
-        ("Mvs+Zwnj", "Mvs", "B+Mvs+I"),
-        ("Mvs+Mvs", "Mvs", "B+Mvs+I"),
-        ("Mvs+Nirugu", "Mvs+Nirugu", "B+Mvs+Nirugu+I"),
-        ("Nirugu+Zwj", "Nirugu", "B+Nirugu+I"),
-        ("Nirugu+Zwnj", "Nirugu", "B+Nirugu+I"),
-        ("Nirugu+Mvs", "Nirugu+Mvs", "B+Nirugu+Mvs+I"),
-        ("Nirugu+Nirugu", "Nirugu+Nirugu", "B+Nirugu+Nirugu+I"),
+        ("Zwj+Zwj", "Zwj", "P+I"),
+        ("Zwj+Zwnj", "Zwnj", "P+I"),
+        ("Zwj+Mvs", "Mvs", "P+Mvs+I"),
+        ("Zwj+Nirugu", "Nirugu", "P+Nirugu+I"),
+        ("Zwnj+Zwj", "Zwnj", "P+I"),
+        ("Zwnj+Zwnj", "Zwnj", "P+I"),
+        ("Zwnj+Mvs", "Mvs", "P+Mvs+I"),
+        ("Zwnj+Nirugu", "Nirugu", "P+Nirugu+I"),
+        ("Mvs+Zwj", "Mvs", "P+Mvs+I"),
+        ("Mvs+Zwnj", "Mvs", "P+Mvs+I"),
+        ("Mvs+Mvs", "Mvs", "P+Mvs+I"),
+        ("Mvs+Nirugu", "Mvs+Nirugu", "P+Mvs+Nirugu+I"),
+        ("Nirugu+Zwj", "Nirugu", "P+Nirugu+I"),
+        ("Nirugu+Zwnj", "Nirugu", "P+Nirugu+I"),
+        ("Nirugu+Mvs", "Nirugu+Mvs", "P+Nirugu+Mvs+I"),
+        ("Nirugu+Nirugu", "Nirugu+Nirugu", "P+Nirugu+Nirugu+I"),
     ] {
         assert_units(&shaper, pair, alone);
-        assert_units(&shaper, &format!("B+{pair}+I"), between);
+        assert_units(&shaper, &format!("P+{pair}+I"), between);
     }
 }
 
@@ -53,7 +53,8 @@ fn all_ordered_control_pairs_alone_and_between_letters() {
 fn later_round_revisits_earlier_breaks_and_new_control_runs() {
     let shaper = Shaper::new(Locale::Mng);
     for (input, expected) in [
-        ("N+Zwnj+B+Zwnj+I", "N+B+I"),
+        ("N+Zwnj+P+Zwnj+I", "N+P+I"),
+        ("N+Zwnj+B+Zwnj+I", "N+U+Zwnj+I"),
         ("Mvs+Zwnj+Mvs", "Mvs"),
         ("Mvs+Zwj+Zwnj+Mvs+Mvs", "Mvs"),
         ("Zwj+Zwnj+Zwj", "Zwnj"),
@@ -91,15 +92,15 @@ fn mvs_merging_preserves_jw_chachlag_targets_and_required_breaks() {
 
 #[test]
 fn raw_units_and_positions_precede_control_canonicalization() {
-    use WrittenUnit::{Aa, Mvs, Zwnj, B};
+    use WrittenUnit::{Aa, Mvs, Zwnj, B, U};
     let shaper = Shaper::new(Locale::Mng);
     let text = mgl("zwnj b zwnj zwnj mvs mvs a");
     assert_eq!(
         shaper.shape_raw(&text).unwrap(),
         [Zwnj, B, Zwnj, Zwnj, Mvs, Mvs, Aa]
     );
-    assert_eq!(shaper.shape(&text).unwrap(), [B, Mvs, Aa]);
-    assert_eq!(shaper.trace(&text).unwrap().shape, [B, Mvs, Aa]);
+    assert_eq!(shaper.shape(&text).unwrap(), [U, Mvs, Aa]);
+    assert_eq!(shaper.trace(&text).unwrap().shape, [U, Mvs, Aa]);
     let details = shaper.shape_detailed(&text).unwrap();
     assert_eq!(details.len(), 7);
     assert_eq!(details[1].position, Position::Isol);
@@ -114,7 +115,7 @@ fn raw_units_and_positions_precede_control_canonicalization() {
             .collect::<Vec<_>>(),
         vec![
             &[][..],
-            &[B][..],
+            &[U][..],
             &[][..],
             &[][..],
             &[Mvs][..],

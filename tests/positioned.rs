@@ -277,9 +277,13 @@ fn test_isolated_consonants_stay_bare_at_init() {
 #[test]
 fn test_isolated_consonant_borrows_its_initial_written_unit() {
     let shaper = shaper();
-    let result = positioned(&shaper, &[rec(WrittenUnit::B, UnitPosition::Init)]).unwrap();
-    assert_eq!(result, "\u{182A}");
-    assert!(!result.contains(ZWJ));
+    // Isolated B unifies to U (`u+FVS1`), while P stays bare `p`.
+    let b_result = positioned(&shaper, &[rec(WrittenUnit::B, UnitPosition::Init)]).unwrap();
+    assert_eq!(b_result, "\u{1824}\u{180B}");
+    assert!(!b_result.contains(ZWJ));
+    let p_result = positioned(&shaper, &[rec(WrittenUnit::P, UnitPosition::Init)]).unwrap();
+    assert_eq!(p_result, "\u{182B}");
+    assert!(!p_result.contains(ZWJ));
 }
 
 #[test]
@@ -400,10 +404,11 @@ fn test_every_singleton_init_reads_back_as_init() {
         if shape == [unit, WrittenUnit::Zwj] {
             joined.push(unit);
         } else {
-            let expected: &[WrittenUnit] = if unit == WrittenUnit::Cr {
-                &[WrittenUnit::O, WrittenUnit::O]
-            } else {
-                std::slice::from_ref(&unit)
+            let expected: &[WrittenUnit] = match unit {
+                WrittenUnit::Cr => &[WrittenUnit::O, WrittenUnit::O],
+                WrittenUnit::B => &[WrittenUnit::U],
+                WrittenUnit::G => &[WrittenUnit::I],
+                _ => std::slice::from_ref(&unit),
             };
             assert_eq!(shape, expected, "{unit}: {result:?}");
             assert!(
@@ -734,7 +739,7 @@ fn test_synthesizes_zwnj_across_sub_chain_boundaries() {
         )
     );
 
-    // Issue #68 Example 2: lone consonant [B:init] + [A:init, A:fina] (from ᠪ‌ᠠ)
+    // Issue #68 Example 2: lone consonant [B:init] + [A:init, A:fina] (from ᠪ‌ᠠ, where lone B -> U)
     let records = [
         rec(WrittenUnit::B, UnitPosition::Init),
         rec(WrittenUnit::A, UnitPosition::Init),
@@ -746,7 +751,7 @@ fn test_synthesizes_zwnj_across_sub_chain_boundaries() {
     );
     assert_eq!(
         positioned(&shaper, &records).unwrap(),
-        "\u{182A}\u{200C}\u{1820}\u{180B}\u{1820}\u{180C}"
+        "\u{1824}\u{180B}\u{200C}\u{1820}\u{180B}\u{1820}\u{180C}"
     );
     assert_eq!(
         positioned(&shaper, &records).unwrap(),
@@ -1560,7 +1565,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 rec(WrittenUnit::B, UnitPosition::Init),
             ],
             &[WrittenUnit::Nirugu, WrittenUnit::Zwnj, WrittenUnit::B],
-            "\u{180A}\u{200C}\u{182A}",
+            "\u{180A}\u{1823}\u{180C}",
         ),
         (
             &[
@@ -1582,7 +1587,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 rec(WrittenUnit::Zr, UnitPosition::Init),
             ],
             &[WrittenUnit::Nirugu, WrittenUnit::Zwnj, WrittenUnit::Zr],
-            "\u{180A}\u{1841}",
+            "\u{180A}\u{200C}\u{1841}",
         ),
         (
             &[
@@ -1596,7 +1601,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 WrittenUnit::Zr,
                 WrittenUnit::I,
             ],
-            "\u{180A}\u{1841}\u{1822}",
+            "\u{180A}\u{200C}\u{1841}\u{1822}",
         ),
         (
             &[
@@ -1700,7 +1705,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 WrittenUnit::Zr,
                 WrittenUnit::Nirugu,
             ],
-            "\u{180A}\u{1841}\u{180A}",
+            "\u{180A}\u{200C}\u{1841}\u{180A}",
         ),
         (
             &[
@@ -1850,15 +1855,55 @@ fn test_canonical_positioned_units_public_api() {
         // Lone Zwj+G / Zwj+B2 expand via E6/E7 and drop the now-redundant leading Zwj
         (&[rec(G, UnitPosition::Fina)], &[I, Aa]),
         (&[rec(B2, UnitPosition::Fina)], &[O, Aa]),
-        // Incomplete edges & lone init rules
+        // Incomplete edges & lone init rules (including cross-unit visual merges B/G/Zr)
         (&[rec(A, UnitPosition::Init)], &[A, Zwj]),
         (&[rec(I, UnitPosition::Init)], &[I, Zwj]),
+        (&[rec(I, UnitPosition::Medi)], &[I, Zwj]),
         (&[rec(O, UnitPosition::Init)], &[O, Zwj]),
-        (&[rec(B, UnitPosition::Init)], &[B]),
+        (&[rec(B, UnitPosition::Init)], &[U]),
+        (&[rec(B, UnitPosition::Medi)], &[U]),
+        (&[rec(B, UnitPosition::Fina)], &[Zwj, B]),
+        (&[rec(U, UnitPosition::Isol)], &[U]),
+        (&[rec(U, UnitPosition::Fina)], &[U]),
+        (&[rec(G, UnitPosition::Init)], &[I]),
+        (&[rec(G, UnitPosition::Medi)], &[I]),
         (&[rec(I, UnitPosition::Isol)], &[I]),
+        (&[rec(I, UnitPosition::Fina)], &[I]),
+        (
+            &[rec(WrittenUnit::Zr, UnitPosition::Init)],
+            &[WrittenUnit::Zr],
+        ),
+        (
+            &[
+                rec(WrittenUnit::Zr, UnitPosition::Init),
+                rec(A, UnitPosition::Fina),
+            ],
+            &[WrittenUnit::Zr, A],
+        ),
+        (
+            &[rec(WrittenUnit::Hr, UnitPosition::Medi)],
+            &[Zwj, WrittenUnit::Hr, Zwj],
+        ),
+        (
+            &[rec(WrittenUnit::Hr, UnitPosition::Fina)],
+            &[Zwj, WrittenUnit::Hr],
+        ),
+        (
+            &[
+                rec(A, UnitPosition::Init),
+                rec(WrittenUnit::Hr, UnitPosition::Medi),
+            ],
+            &[A, WrittenUnit::Hr, Zwj],
+        ),
+        (
+            &[
+                rec(A, UnitPosition::Init),
+                rec(WrittenUnit::Hr, UnitPosition::Fina),
+            ],
+            &[A, WrittenUnit::Hr],
+        ),
         (&[rec(N, UnitPosition::Medi)], &[Zwj, N, Zwj]),
         (&[rec(O, UnitPosition::Medi)], &[O, Zwj]),
-        (&[rec(U, UnitPosition::Fina)], &[U]),
         // Sub-chain & Nirugu boundary ZWNJ synthesis + redundant-control folding
         (
             &[rec(A, UnitPosition::Isol), rec(A, UnitPosition::Isol)],

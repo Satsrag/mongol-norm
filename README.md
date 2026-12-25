@@ -175,10 +175,12 @@ output and **3** are always expanded away:
   `Nirugu` (`U+180A`, count and order preserved), `Zwj` (`U+200D`, kept only where it changes ink
   or stands alone), `Zwnj` (`U+200C`, kept where a break changes ink — including the Z-Keep guard
   between a bowed unit and chain-final `Aa` — or stands alone).
-- **3 never emitted by `shape()`** (unconditionally expanded by `E1–E9`, still available in
+- **3 never emitted by `shape()`** (unconditionally expanded by `E1–E13`, still available in
   `shape_raw()` / `shape_detailed_raw()`): `B2` (`→ O+Aa`), `Cr` (`→ O+O`), `Dd` (`→ O+A`).
-- **Key position exclusions in `shape()`:** no `A:isol` (`→ A+Aa`), no `G:fina` (`→ I+Aa`), no
-  `H:medi` (`→ A+A`), no `Hx:medi` (`→ N+N`), and no `<bowed> [Zwj*] Aa:fina` (`→ <bowed> A+Aa`).
+- **Key position exclusions in `shape()`:** no `A:isol` (`→ A+Aa`), no `B:isol` (`→ U`), no
+  `G:isol` (`→ I`), no `G:fina` (`→ I+Aa`), no `H:medi` (`→ A+A`), no `Hx:medi` (`→ N+N`), no
+  `Zr:medi` (`→ Hr`), no `Zr:fina` (`→ Hr+Zwj`), and no `<bowed> [Zwj*] Aa:fina`
+  (`→ <bowed> A+Aa`).
 
 See the full per-unit table, positions, control rules, and verified examples in
 [**`docs/written-units.md`**](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md).
@@ -340,8 +342,8 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # 一行一个词
 
 - **35 个可达字母单元：** `A`、`Aa`、`B`、`C`、`Ch`、`D`、`F`、`G`、`Gx`、`H`、`Hr`、`Hx`、`I`、`Ix`、`J`、`K`、`K2`、`L`、`M`、`N`、`O`、`P`、`R`、`Rh`、`S`、`Sh`、`Sz`、`T`、`U`、`Ue`、`Ux`、`W`、`Y`、`Z`、`Zr`（7 个弓形辅音单元为 `B`、`P`、`F`、`G`、`Gx`、`K`、`K2`）。
 - **4 个可达结构控制符单元：** `Mvs`（`U+180E`，含 `NNBSP` `U+202F` 折叠）、`Nirugu`（`U+180A`，数量与顺序原样保留）、`Zwj`（`U+200D`，仅在改变字形或单独出现时保留）、`Zwnj`（`U+200C`，仅在断点影响字形——含弓形与词尾 `Aa` 之间的 Z-Keep 守卫——或单独出现时保留）。
-- **3 个永不出现在 `shape()` 中**（经 `E1–E9` 全位置展开，仍可见于 `shape_raw()` / `shape_detailed_raw()`）：`B2`（`→ O+Aa`）、`Cr`（`→ O+O`）、`Dd`（`→ O+A`）。
-- **`shape()` 中的典型位置禁区：** 无独立 `A:isol`（`→ A+Aa`）、无词尾 `G:fina`（`→ I+Aa`）、无词中 `H:medi`（`→ A+A`）与 `Hx:medi`（`→ N+N`）、弓形单元后不直接（或仅隔 `Zwj+`）紧跟链尾 `Aa:fina`（`→ <bowed>+A+Aa`）。
+- **3 个永不出现在 `shape()` 中**（经 `E1–E13` 全位置展开，仍可见于 `shape_raw()` / `shape_detailed_raw()`）：`B2`（`→ O+Aa`）、`Cr`（`→ O+O`）、`Dd`（`→ O+A`）。
+- **`shape()` 中的典型位置禁区：** 无独立 `A:isol`（`→ A+Aa`）、无独立 `B:isol`（`→ U`）、无独立 `G:isol`（`→ I`）、无词尾 `G:fina`（`→ I+Aa`）、无词中 `H:medi`（`→ A+A`）与 `Hx:medi`（`→ N+N`）、无词中 `Zr:medi`（`→ Hr`）与词尾 `Zr:fina`（`→ Hr+Zwj`）、弓形单元后不直接（或仅隔 `Zwj+`）紧跟链尾 `Aa:fina`（`→ <bowed>+A+Aa`）。
 
 完整 42 单元对照表、可用位置、控制符条件与实测词例见 [**`docs/written-units.md`**](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md)。
 

@@ -86,11 +86,11 @@ pub struct TokenDetail {
     /// The written units attributed to this token.
     ///
     /// In [`Shaper::shape_detailed`], these are the final canonical units after single-pass
-    /// duplicate expansion (`expand`, E1–E9) and control canonicalization (`canonical_controls`),
-    /// so concatenating `written` across all tokens equals [`Shaper::shape`]. Structural controls
-    /// carry `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]` when kept, and `[]` when merged into an
-    /// earlier identical control or dropped as redundant (`Nirugu` is never merged or dropped);
-    /// letters without variants in this locale carry `[]`.
+    /// duplicate and visual-equivalence expansion (`expand`, E1–E13) and control canonicalization
+    /// (`canonical_controls`), so concatenating `written` across all tokens equals
+    /// [`Shaper::shape`]. Structural controls carry `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]`
+    /// when kept, and `[]` when merged into an earlier identical control or dropped as redundant
+    /// (`Nirugu` is never merged or dropped); letters without variants in this locale carry `[]`.
     ///
     /// In the hidden [`Shaper::shape_detailed_raw`], `written` holds the raw pre-expansion,
     /// pre-control-canonicalization units (with single-element structural units), so concatenating
@@ -517,22 +517,23 @@ impl Shaper {
     ///
     /// A ZWNJ breaks the cursive chain — the letter before it is written `fina` (or `isol`), the
     /// letter after it `init` (or `isol`) — while the context rules look through it, as they do
-    /// in the reference font. All nine duplicate encodings expand first in one single pass
-    /// (`expand`, E1–E9); consecutive identical ZWJ, ZWNJ and MVS runs then merge and complete
-    /// ZWJ/ZWNJ rounds repeat until stable (`canonical_controls`). The control pass removes a ZWNJ
-    /// when all affected letter positions are unchanged or reviewed as equivalent, while keeping
-    /// a break between a bowed unit and a chain-final `Aa` (so it never triggers the tooth-bearing
-    /// `<bowed> + Aa:fina` ligature). Surviving [`WrittenUnit::Zwnj`] units remain segment edges.
+    /// in the reference font. All thirteen duplicate and cross-unit visual equivalence rules run
+    /// first in one single pass (`expand`, E1–E13); consecutive identical ZWJ, ZWNJ and MVS runs
+    /// then merge and complete ZWJ/ZWNJ rounds repeat until stable (`canonical_controls`). The
+    /// control pass removes a ZWNJ when all affected letter positions are unchanged or reviewed as
+    /// equivalent, while keeping a break between a bowed unit and a chain-final `Aa` (so it never
+    /// triggers the tooth-bearing `<bowed> + Aa:fina` ligature). Surviving [`WrittenUnit::Zwnj`]
+    /// units remain segment edges.
     ///
-    /// Nine written units render as exactly the same ink as a sequence of other units, and all
-    /// nine are unified by **expansion only** (1 → 2, never merging) before control
-    /// canonicalization: `Dd` (both positions), medial `H`, medial `Hx`, `Cr` (all positions),
-    /// final `G` (including lone `Zwj + G`), `B2` (all positions, including lone `Zwj + B2`),
-    /// `<bowed> [Zwj*] Aa:fina`, and standalone `A:isol` expand to `O A`, `A A`, `N N`, `O O`,
-    /// `I Aa`, `O Aa`, `<bowed> [Zwj*] A Aa`, and `A Aa`.
-    /// That makes `shape` a pure-expansion fingerprint of the visible word — `ᠠᠷᠠᠳ` and `ᠠᠷᠠᠤᠠ`
+    /// Thirteen visual equivalence rules unify identical-ink forms before control canonicalization:
+    /// `Dd` (both positions), medial `H`, medial `Hx`, `Cr` (all positions), final `G` (including
+    /// lone `Zwj + G`), `B2` (all positions, including lone `Zwj + B2`), `<bowed> [Zwj*] Aa:fina`,
+    /// standalone `A:isol`, lone `B` (`[B]`, `[B, Zwj+]`, `[Zwj+, B, Zwj+]`), lone `G` (`[G]`,
+    /// `[G, Zwj+]`, `[Zwj+, G, Zwj+]`), medial `Zr`, and final `Zr` rewrite to `O A`, `A A`, `N N`,
+    /// `O O`, `I Aa`, `O Aa`, `<bowed> [Zwj*] A Aa`, `A Aa`, `U`, `I`, `Hr`, and `Hr Zwj`.
+    /// That makes `shape` a canonical fingerprint of the visible word — `ᠠᠷᠠᠳ` and `ᠠᠷᠠᠤᠠ`
     /// are one word and shape identically, as do `ᠪᠠ` and `ᠪᠠᠠ᠋` (`[b, a, a, fvs1]`). The
-    /// standard's own unit sequence, which keeps all nine apart, is [`Shaper::shape_raw`].
+    /// standard's own unit sequence, which keeps all of them apart, is [`Shaper::shape_raw`].
     ///
     /// Of the 42 [`WrittenUnit`] variants, 39 can appear in `shape()` (35 letter units plus the 4
     /// structural controls `Mvs`, `Nirugu`, `Zwj`, `Zwnj`), while 3 (`B2`, `Cr`, `Dd`) are
@@ -553,11 +554,12 @@ impl Shaper {
     /// `FontShaper::shape`, and the entry to [`Shaper::normalize_written_units`], which keeps
     /// `normalize_written_units([L, I, Zwj, Aa])` and `normalize("ᠯᠢ\u{200D}ᠡ᠋")` on one contract.
     ///
-    /// All nine visual duplicates (`Dd`, `Cr`, medial `H`, medial `Hx`, `G:fina`, `B2`,
-    /// `<bowed> [Zwj*] Aa:fina`, and standalone `A:isol`) expand first in one pass (`expand`,
-    /// E1–E9); consecutive identical `Zwj` / `Zwnj` / `Mvs` runs then merge and redundant
-    /// `Zwj` / `Zwnj` controls are dropped until stable (`canonical_controls`). The transform is
-    /// idempotent, never merges units, and an empty slice returns an empty `Vec`.
+    /// All thirteen visual equivalence rules (`Dd`, `Cr`, medial `H`, medial `Hx`, `G:fina`, `B2`,
+    /// `<bowed> [Zwj*] Aa:fina`, standalone `A:isol`, lone `B → U`, lone `G → I`, `Zr:medi → Hr`,
+    /// and `Zr:fina → Hr Zwj`) run first in one pass (`expand`, E1–E13); consecutive identical
+    /// `Zwj` / `Zwnj` / `Mvs` runs then merge and redundant `Zwj` / `Zwnj` controls are dropped
+    /// until stable (`canonical_controls`). The transform is idempotent, and an empty slice
+    /// returns an empty `Vec`.
     pub fn canonical_units(&self, units: &[WrittenUnit]) -> Vec<WrittenUnit> {
         canonical_units(units)
     }

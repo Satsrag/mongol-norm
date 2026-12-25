@@ -369,7 +369,7 @@ tbl = load_normalize_table("MNG")   # -> dict
 Build a `(pos, tuple(unit.split("+"))) → (cp, fvs)` index, then per word:
 
 1. `shape()` the whole word to obtain its target written units (needs the shape rules; see [`written-units.md`](written-units.md) for the exact reachable output vocabulary). Structural characters — MVS, nirugu, ZWJ, ZWNJ — appear in the shape as PascalCase `Mvs`/`Nirugu`/`Zwj`/`Zwnj` tokens. Context rules may look through ZWNJ while resolving this target. The shape-to-Unicode encoder works from these resolved units, not from independently reshaped pieces of the original text. Structural tokens divide letter chains; a letter directly next to a joiner (`Nirugu`/`Zwj`) looks its unit up at the shifted position (e.g. a lone unit between two nirugus is `medi`, not `isol`). `Zwnj` never pads joining positions.
-1a. **Single-pass expansion (`expand`, E1–E9) and control canonicalization.** For a port starting from raw resolved written units, first expand all nine visual duplicate classes in one left-to-right pass over each chain (chain positions padded by adjacent `Nirugu`/`Zwj`):
+1a. **Single-pass expansion (`expand`, E1–E13) and control canonicalization.** For a port starting from raw resolved written units, first apply all thirteen visual equivalence rules in one left-to-right pass over each chain (chain positions padded by adjacent `Nirugu`/`Zwj`):
 
    | Rule | unit / pattern | position | replace with |
    |---|---|---|---|
@@ -381,6 +381,10 @@ Build a `(pos, tuple(unit.split("+"))) → (cp, fvs)` index, then per word:
    | E7 | `B2` | all positions (including lone `Zwj+B2`) | `O Aa` |
    | E8 | `<bowed> [Zwj*] Aa` | chain-final `Aa` (`pad_right == 0`), preceded by `<bowed> ∈ {B, P, F, G, Gx, K, K2}` in the same chain or across `Zwj+` only (never across `Nirugu`/`Mvs`/`Zwnj`) | `A Aa` |
    | E9 | `A` | standalone `isol` (`pad_left == 0 && pad_right == 0`) | `A Aa` |
+   | E10 | Lone `B` (`[B]`, `[B Zwj+]`, `[Zwj+ B Zwj+]`) | lone in segment (bounded by word edge / `Mvs` / `Zwnj`, never `Nirugu`; keeps `[Zwj+ B]`) | `U` |
+   | E11 | Lone `G` (`[G]`, `[G Zwj+]`, `[Zwj+ G Zwj+]`) | lone in segment (bounded by word edge / `Mvs` / `Zwnj`, never `Nirugu`; `[Zwj+ G]` handled by E6) | `I` |
+   | E12 | `Zr` | `medi` | `Hr` |
+   | E13 | `Zr` | `fina` | `Hr Zwj` |
 
    Then repeatedly merge consecutive identical `Zwj`/`Zwnj`/`Mvs` units, run the complete existing ZWJ filter, and scan ZWNJs once from left to right. Stop after an unchanged complete round. Before checking the four reviewed ZWNJ positional tables, apply the **Z-Keep tooth-forming ligature guard**: keep a `Zwnj` whenever skipping `Zwj*` left finds `<bowed>` and skipping `Zwj*` right finds a chain-final `Aa` (followed by end-of-sequence, `Mvs`, or `Zwnj`). Otherwise remove a ZWNJ only when every affected letter's position is unchanged or covered by its reviewed positional equivalence. Preserve a whole-sequence `[Zwj]` or `[Zwnj]`, and preserve Nirugu count and order. See [control post-processing](internals.md#control-character-post-processing).
 
