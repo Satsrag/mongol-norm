@@ -173,8 +173,9 @@ pub struct ShapedGlyph {
 /// # Output contract
 ///
 /// [`FontShaper::shape`] is the same kind of sequence as [`Shaper::shape`](crate::Shaper::shape):
-/// compound-unit expansion (`expand`, E1–E9) and cross-unit visual equivalence replacement
-/// (`replace`, R1–R4) followed by control canonicalization (`canonical_controls`: consecutive
+/// compound-unit expansion (`expand`, E1–E9), pre-replacement ZWJ stripping
+/// (`drop_zwj_fixed_point`), pure single-position cross-unit visual equivalence replacement
+/// (`replace`, R1–R4), and full control canonicalization (`canonical_controls`: consecutive
 /// identical `Zwj`/`Zwnj`/`Mvs` runs merged, redundant `Zwj`/`Zwnj` dropped, tooth-preventing
 /// `Zwnj` and every `Nirugu` preserved). These post-passes
 /// are shared with the rule engine, so the two backends can be compared unit for unit; see

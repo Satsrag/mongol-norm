@@ -79,8 +79,15 @@ pub(crate) const FINA_TO_ISOL: &[WrittenUnit] = &[Aa, I, U];
 pub(crate) const MEDI_TO_FINA: &[WrittenUnit] = &[O];
 
 /// Segment-final `U Zwj` with `U` alone in its segment → `U` (`U:init` → `U:isol`).
+///
+/// Includes `B` and `G` so Step 2 (`drop_zwj_fixed_point`, before `replace`) collapses lone
+/// `[B, Zwj]` / `[Zwj, B, Zwj]` → `[B]` and `[G, Zwj]` / `[Zwj, G, Zwj]` → `[G]`, allowing Step 3
+/// (`replace`, R1–R2) to stay a pure `(unit, Position::Isol)` rewrite (`B:isol → U`, `G:isol → I`).
+/// By contrast, `redundant_zwnj::ISOL_TO_INIT` intentionally omits `B` and `G` because `replace`
+/// has already rewritten `B:isol`/`G:isol` to `U`/`I` (which are not in `ISOL_TO_INIT`) before
+/// `drop_zwnj` runs in Step 4.
 pub(crate) const INIT_TO_ISOL: &[WrittenUnit] = &[
-    C, Ch, D, F, Gx, H, Hr, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z,
+    B, C, Ch, D, F, G, Gx, H, Hr, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
 /// Remove every redundant `Zwj` from a written-unit sequence (see the module docs).
@@ -248,8 +255,8 @@ mod tests {
         assert_eq!(drop(&[A, Hr, Zwj]), [A, Hr, Zwj]); // Hr:medi (short hook) ≠ Hr:fina (long tail)
         assert_eq!(drop(&[P, Zwj]), [P]); // lone: P:init ≡ P:isol
         assert_eq!(drop(&[Hr, Zwj]), [Hr]); // lone: Hr:init ≡ Hr:isol (short hook)
-        assert_eq!(drop(&[B, Zwj]), [B, Zwj]); // B:isol handled in replace (R1)
-        assert_eq!(drop(&[G, Zwj]), [G, Zwj]); // G:isol handled in replace (R2)
+        assert_eq!(drop(&[B, Zwj]), [B]); // lone: B:init → B:isol (Step 3 replace maps B:isol → U)
+        assert_eq!(drop(&[G, Zwj]), [G]); // lone: G:init → G:isol (Step 3 replace maps G:isol → I)
         assert_eq!(drop(&[A, Zwj]), [A, Zwj]); // lone: A:init ≠ A:isol
         assert_eq!(drop(&[Mvs, P, Zwj]), [Mvs, P]); // lone after MVS
         assert_eq!(drop(&[Nirugu, B, Zwj]), [Nirugu, B, Zwj]); // joined-left B is medi
@@ -259,6 +266,9 @@ mod tests {
     fn both_edges_resolve_to_a_fixed_point() {
         // Leading joiner first (P:medi ≡ P:init), then the trailing one (P:init ≡ P:isol).
         assert_eq!(drop(&[Zwj, P, Zwj]), [P]);
+        // B and G also collapse to bare B/G in Step 2 so Step 3 replace rewrites them via R1/R2.
+        assert_eq!(drop(&[Zwj, B, Zwj]), [B]);
+        assert_eq!(drop(&[Zwj, G, Zwj]), [G]);
         // Hr: leading drops (Hr:medi ≡ Hr:init), then trailing drops (Hr:init ≡ Hr:isol).
         assert_eq!(drop(&[Zwj, Hr, Zwj]), [Hr]);
         // A keeps both.

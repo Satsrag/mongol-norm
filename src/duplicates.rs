@@ -12,8 +12,9 @@
 //! ```text
 //! Shaping (src/shaper.rs):
 //!     raw ─► 1. expand (E1–E9, src/duplicates.rs)
-//!         ─► 2. replace (R1–R4, src/replace.rs)
-//!         ─► 3. canonical_controls (src/controls.rs)
+//!         ─► 2. drop_zwj_fixed_point (src/controls.rs)
+//!         ─► 3. replace (R1–R4, src/replace.rs)
+//!         ─► 4. canonical_controls (src/controls.rs)
 //! Normalization (src/normalize.rs):
 //!     shape ─► contract (C1–C5, src/duplicates.rs) ─► encode & verify (MNG.normalize.json)
 //! ```
@@ -42,12 +43,13 @@
 //! | E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final (`pad_right == 0`), immediately preceded by `<bowed>` in the same chain or across `Zwj+` (never crossing `Nirugu`/`Mvs`/`Zwnj`) | ᠪᠠ / ᠪᠠᠠ᠋ / ᠪ‍ᠠ᠋ |
 //! | E9 | `A:isol`  | `A Aa` | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | ᠡ / ᠡᠠ᠋ |
 //!
-//! Running `expand` (E1–E9), then `replace` (R1–R4), then `canonical_controls` automatically lets
-//! the pure control tables handle expanded and replaced forms uniformly (for example
-//! `Zwj G → Zwj I Aa → I Aa`, `Zwj B2 → Zwj O Aa → O Aa`, `Zwj Zr → Zwj Hr Zwj → Hr`, and
+//! Running `expand` (E1–E9), then `drop_zwj_fixed_point`, then pure single-position `replace`
+//! (R1–R4), then `canonical_controls` automatically lets the pure control tables handle expanded
+//! and replaced forms uniformly (for example `Zwj G → Zwj I Aa → I Aa`,
+//! `Zwj B2 → Zwj O Aa → O Aa`, `B Zwj → B → U`, `Zwj Zr → Zwj Hr Zwj → Hr`, and
 //! `Nirugu Zwnj B → Nirugu Zwnj U → Nirugu U`), while [`crate::redundant_zwnj`]'s Z-Keep guard
 //! retains any `Zwnj` between `<bowed>` and a chain-final `Aa` (even across `Zwj*`) — keeping the
-//! three-stage pipeline strictly idempotent in one pass with no outer fixpoint loop.
+//! four-step pipeline strictly idempotent in one pass with no outer fixpoint loop.
 //!
 //! # Normalization: contraction before table lookup (`contract`, C1–C5)
 //!
@@ -79,10 +81,10 @@
 //! `data/ligatures.ts` (required `BAa`/`PAa`/`FAa`/`GAa`/`GxAa`/`KAa`/`K2Aa`), and this crate's
 //! `rules::iii5_post_bowed_at`.
 //!
-//! `expand` (E1–E9) and `replace` (R1–R4) eliminate all `Dd`, `Cr`, `B2`, `Zr`, `H:medi`,
-//! `Hx:medi`, `G:fina`, `A:isol`, `<bowed> [Zwj*] Aa:fina`, lone `[Zwj*] B [Zwj+]` / `B:isol`,
-//! and lone `[Zwj*] G [Zwj+]` / `G:isol` in one pass, and `canonical_controls` (pure control-only
-//! tables plus the Z-Keep guard) can never recreate any of them. Hence
+//! `expand` (E1–E9), `drop_zwj_fixed_point`, and `replace` (R1–R4) eliminate all `Dd`, `Cr`,
+//! `B2`, `Zr`, `H:medi`, `Hx:medi`, `G:fina`, `A:isol`, `<bowed> [Zwj*] Aa:fina`, `B:isol`, and
+//! `G:isol` in one pass, and `canonical_controls` (pure control-only tables plus the Z-Keep guard)
+//! can never recreate any of them. Hence
 //! `canonical_units(canonical_units(u)) == canonical_units(u)` holds in one pass, and for every
 //! canonical output `s`, `canonical_units(&contract(&s)) == s`.
 
@@ -291,7 +293,7 @@ pub(crate) fn contract(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
 mod tests {
     use super::*;
     use crate::controls::canonical_controls;
-    use crate::replace::{is_segment_edge, replace};
+    use crate::replace::replace;
     use crate::shaper::canonical_units;
     use crate::{Locale, Shaper};
     use WrittenUnit::{
@@ -353,8 +355,9 @@ mod tests {
             }
             let has_left_zwj = left_idx < start;
             let has_right_zwj = right_idx > end;
-            let left_is_edge = left_idx == 0 || is_segment_edge(units[left_idx - 1]);
-            let right_is_edge = right_idx == units.len() || is_segment_edge(units[right_idx]);
+            let is_edge = |unit: WrittenUnit| matches!(unit, Mvs | Zwnj);
+            let left_is_edge = left_idx == 0 || is_edge(units[left_idx - 1]);
+            let right_is_edge = right_idx == units.len() || is_edge(units[right_idx]);
             if chain.len() == 1 && matches!(chain[0], B | G) {
                 assert!(
                     !(left_is_edge && right_is_edge && (!has_left_zwj || has_right_zwj)),

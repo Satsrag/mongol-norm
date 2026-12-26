@@ -25,6 +25,10 @@ pub(crate) const FINA_TO_MEDI: &[WrittenUnit] = &[O];
 pub(crate) const ISOL_TO_FINA: &[WrittenUnit] = &[Aa, I, U];
 
 /// Left neighbor `U Zwnj …` with `U` alone on the left → `U …` (`U:isol` → `U:init`).
+///
+/// Intentionally omits `B` and `G` (unlike `redundant_zwj::INIT_TO_ISOL`): `drop_zwnj` runs in
+/// Step 4 (`canonical_controls`) *after* Step 3 (`replace`, R1–R2) has already rewritten
+/// `B:isol`/`G:isol` to `U`/`I`, and `U`/`I` are not in `ISOL_TO_INIT`.
 pub(crate) const ISOL_TO_INIT: &[WrittenUnit] = &[
     C, Ch, D, F, Gx, H, Hr, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
