@@ -1,5 +1,5 @@
 //! Canonical control policy: after single-pass duplicate and cross-unit visual equivalence
-//! expansion (`expand`, E1–E13), merge identical runs, apply the complete ZWJ filter, then scan
+//! expansion (`expand`, E1–E14), merge identical runs, apply the complete ZWJ filter, then scan
 //! ZWNJ once. Repeat complete rounds until unchanged. This is a pure written-unit transform,
 //! shared by both shaping backends and all encoders.
 

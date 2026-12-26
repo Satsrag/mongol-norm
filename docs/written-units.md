@@ -108,7 +108,7 @@ The table below distinguishes two position concepts:
 | `WrittenUnit::G` / `G` | `init`, `medi` | `[bowed]` **No `isol` or `fina` in `shape()`** (E11 unifies lone `G` → `I`; E6 expands `G:fina → I+Aa`); `shape_raw()` has `isol, init, medi, fina`; HUD inventory: `init, medi, fina`. | Feminine/velar bow `ga`/`qa` (and second unit of `ng` in non-final positions). From `g` (`U+182D`), `h` (`U+182C`), `ng` (`U+1829`). | `ᠭᠡᠷ` → `G+A+R`; `ᠮᠣᠩᠭᠣᠯ` → `M+O+A+G+N+N+O+L` |
 | `WrittenUnit::Gx` / `Gx` | `isol`, `init`, `medi` | `[bowed]` Same as `shape_raw()`; HUD inventory: `init, medi`. | Double-dotted feminine velar bow. From `g+fvs4` (`U+182D`), `h+fvs4` (`U+182C`). | `ᠭ᠏ᠡᠷ` `[g, fvs4, e, r]` → `Gx+A+R` |
 | `WrittenUnit::H` / `H` | `isol`, `init`, `fina` | **No `medi` in `shape()`** (E3 expands `H:medi → A+A`); `shape_raw()` has `isol, init, medi, fina`; HUD inventory: `init, medi, fina`. | Undotted masculine velar `qa`/`ga` (initial crown-double-tooth or final tail). From `h` (`U+182C`), `g` (`U+182D`). | `ᠬᠣᠳᠠ` → `H+O+D+A`; `ᠲᠠᠬ` → `T+A+H` |
-| `WrittenUnit::Hr` / `Hr` | `medi`, `fina` | Same as `shape_raw()` and HUD inventory (`hh`/`lh` prepend `A`/`L` at `isol`/`init`; isolated `ᠾ`/`ᡀ`, final `ᡀ`, and final `ᡁ` emit `Hr+Zwj`; medial `ᡁ` merges to `Hr`). | Galik `haa`/`lha` lower hook. From `hh` (`U+183E`), `lh` (`U+1840`), and E12–E13 (`Zr:medi` / `Zr:fina`). | `ᠾᠠ` → `A+Hr+A`; `ᠾ` → `A+Hr+Zwj`; `ᠠᠾ` → `A+A+Hr`; `ᠠᡁ` → `A+A+Hr+Zwj` |
+| `WrittenUnit::Hr` / `Hr` | `medi`, `fina` | Same as `shape_raw()` and HUD inventory (`hh`/`lh` prepend `A`/`L` at `isol`/`init`; isolated `ᠾ`/`ᡀ`, final `ᡀ`, and post-letter/Nirugu final `ᡁ` emit `Hr+Zwj`; medial `ᡁ` merges to `Hr`; segment-initial short hook `‍ᠾ‍`/`‍ᠾᠠ` unifies to `Zr` via E14, while lone `‍ᠾ` stays `Zwj+Hr`). | Galik `haa`/`lha` lower hook. From `hh` (`U+183E`), `lh` (`U+1840`), and E12–E13 (`Zr:medi` / `Zr:fina`). | `ᠾᠠ` → `A+Hr+A`; `ᠾ` → `A+Hr+Zwj`; `ᠠᠾ` → `A+A+Hr`; `ᠠᡁ` → `A+A+Hr+Zwj` |
 | `WrittenUnit::Hx` / `Hx` | `isol`, `init`, `fina` | **No `medi` in `shape()`** (E4 expands `Hx:medi → N+N`); `shape_raw()` has `isol, init, medi, fina`; HUD inventory: `init, medi, fina`. | Double-dotted masculine velar `ga`/`qa`. From `g` (`U+182D`), `h` (`U+182C`). | `ᠭᠠ` → `Hx+A`; `ᠡᠨᠡᠭ᠍` `[e, n, e, g, fvs3]` → `A+N+A+Hx` |
 | `WrittenUnit::I` / `I` | `isol`, `init`, `medi`, `fina` | Same as `shape_raw()` and HUD inventory. | Shin / vertical hook (right-open bow at `isol`/`fina`). From `i` (`U+1822`), `j` (`U+1835`), `y` (`U+1836`), `oe`/`ue` (`U+1825`/`U+1826`), E6 (`G:fina → I+Aa`), and E11 (lone `G → I`). | `ᠢᠷᠡ` → `A+I+R+A`; `ᠢ᠋` `[i, fvs1]` → `I`; `ᠭ᠌` `[g, fvs2]` → `I` |
 | `WrittenUnit::Ix` / `Ix` | `isol` | Same as `shape_raw()` and HUD inventory (`isol` only). | Special isolated `i` variant (`i+fvs2`). From `i` (`U+1822`). | `ᠢ᠌` `[i, fvs2]` → `Ix` |
@@ -132,7 +132,7 @@ The table below distinguishes two position concepts:
 | `WrittenUnit::W` / `W` | `isol`, `init`, `medi`, `fina` | HUD inventory: `init, medi, fina`. | Looped hook `wa` / `ee`. From `w` (`U+1838`), `ee` (`U+1827`). | `ᠸᠠ` → `W+A`; `ᠧᠷᠡ` → `A+W+R+A` |
 | `WrittenUnit::Y` / `Y` | `isol`, `init`, `medi` | Same as `shape_raw()`; HUD inventory: `init, medi` (final `y` always emits `I`). | Hooked consonant `ya`. From `y` (`U+1836`). | `ᠶᠠᠪᠤ` → `Y+A+B+O`; `ᠪᠠᠶᠠᠨ` → `B+A+Y+A+A` |
 | `WrittenUnit::Z` / `Z` | `isol`, `init`, `medi`, `fina` | HUD inventory: `init, medi, fina`. | Galik `za` consonant. From `z` (`U+183D`). | `ᠽᠠ` → `Z+A` |
-| `WrittenUnit::Zr` / `Zr` | `isol`, `init` | **No `medi` or `fina` in `shape()`** (E12 merges `Zr:medi → Hr`; E13 merges `Zr:fina → Hr+Zwj`); `shape_raw()` has `isol, init, medi, fina`; HUD inventory: `init` only. | Galik `zhi` consonant. From `zr` (`U+1841`). | `ᡁ` → `Zr`; `ᡁᠠ` → `Zr+A` |
+| `WrittenUnit::Zr` / `Zr` | `isol`, `init` | **No `medi` or `fina` in `shape()`** (E12 merges `Zr:medi → Hr`; E13 merges post-letter/Nirugu `Zr:fina → Hr+Zwj`; E14 unifies segment-initial `Zwj+ Hr`/`Zr` short hooks into `Zr`); `shape_raw()` has `isol, init, medi, fina`; HUD inventory: `init` only. | Galik `zhi` consonant (and segment-initial short hook from E14). From `zr` (`U+1841`) and segment-initial `‍ᠾ‍`/`‍ᠾᠠ`. | `ᡁ` → `Zr`; `ᡁᠠ` → `Zr+A` |
 
 > **Note on non-Hudum Mongolian-block characters:** `Shaper::shape()` accepts any code point in `U+1800..=U+18AF` (except punctuation `U+1800..=U+1809` and digits `U+1810..=U+1819`). Non-Hudum letters (Todo, Sibe, Manchu, Ali Gali, or unassigned `U+181A..=U+181F`) participate in joining position assignment yet resolve to zero units (`[]`), which can shift a neighbouring Hudum unit's chain position (for example exposing `O:isol`, `Hr:isol`, `J:isol`, `Sz:isol`, `Ue:isol`, `Gx:fina`, or `Y:fina`). Even on such inputs, `A:isol`, `B:isol`, `G:isol`, `G:fina`, `H:medi`, `Hx:medi`, `Zr:medi`, `Zr:fina`, `<bowed> [Zwj*] Aa:fina`, `B2`, `Cr`, and `Dd` can **never** appear in `Shaper::shape()`. `FontShaper` rejects non-Hudum block characters with `Error::UnsupportedChar`.
 
@@ -140,7 +140,7 @@ The table below distinguishes two position concepts:
 
 ## Reachable structural control units in `Shaper::shape()` (4)
 
-`WrittenUnit::is_structural()` returns `true` for exactly these 4 variants. In `Shaper::shape()`, they are post-processed by `canonical_controls` *after* single-pass visual equivalence expansion (`E1–E13`).
+`WrittenUnit::is_structural()` returns `true` for exactly these 4 variants. In `Shaper::shape()`, they are post-processed by `canonical_controls` *after* single-pass visual equivalence expansion (`E1–E14`).
 
 | Enum / `as_str()` | Source code point(s) | Merging / dedup | When retained in `Shaper::shape()` | Verified `Shaper::shape()` example |
 |---|---|---|---|---|
@@ -176,11 +176,11 @@ Exactly **3** variants of `WrittenUnit` exist in the enum and in `MNG.json` / `M
 
 ---
 
-## Duplicate expansion and cross-unit visual equivalences (`E1–E13`) and normalization contraction (`C1–C4`)
+## Duplicate expansion and cross-unit visual equivalences (`E1–E14`) and normalization contraction (`C1–C4`)
 
-All 13 visual equivalence rules live in [`src/duplicates.rs`](../src/duplicates.rs):
+All 14 visual equivalence rules live in [`src/duplicates.rs`](../src/duplicates.rs):
 
-- **Shaping (`expand`, E1–E13)** runs once *before* `canonical_controls`:
+- **Shaping (`expand`, E1–E14)** runs once *before* `canonical_controls`:
   - **E1–E2** `Dd` → `O+A` (eliminates `Dd` completely)
   - **E3** `H:medi` → `A+A` (keeps `H:isol`, `H:init`, `H:fina`)
   - **E4** `Hx:medi` → `N+N` (keeps `Hx:isol`, `Hx:init`, `Hx:fina`)
@@ -191,8 +191,9 @@ All 13 visual equivalence rules live in [`src/duplicates.rs`](../src/duplicates.
   - **E9** `A:isol` → `A+Aa` (standalone `A` with no adjacent joiner)
   - **E10** Lone `B` (`[B]`, `[B, Zwj+]`, `[Zwj+, B, Zwj+]`) → `U` (unifies `U:isol | B:init | B:medi | U:fina`; keeps joined `B:init`/`B:medi` and tailed `B:fina` `[Zwj, B]`)
   - **E11** Lone `G` (`[G]`, `[G, Zwj+]`, `[Zwj+, G, Zwj+]`) → `I` (unifies `I:isol | G:init | G:medi | I:fina`; keeps joined `G:init`/`G:medi` as `G` and `[I, Zwj]` untouched)
-  - **E12** `Zr:medi` → `Hr` (keeps `Zr:isol` and `Zr:init`)
-  - **E13** `Zr:fina` → `Hr+Zwj` (medial-hook `Hr`, distinct from long-tailed `Hr:fina`)
+  - **E12** `Zr:medi` → `Hr` (after a letter or `Nirugu`; keeps `Zr:isol` and `Zr:init`)
+  - **E13** `Zr:fina` → `Hr+Zwj` (after a letter or `Nirugu`; medial-hook `Hr`, distinct from long-tailed `Hr:fina`)
+  - **E14** Segment-initial `Zwj+ (Hr|Zr)` → `Zr` / `Zr <rest>` (when the outer left boundary before `Zwj+` is word start, `Mvs`, or `Zwnj`, never a letter or `Nirugu`: collapses lone `[Zwj+, Hr, Zwj+]`, `[Zwj+, Zr]`, `[Zwj+, Zr, Zwj+]` to `[Zr]` and strips leading `Zwj+` before `Hr`/`Zr` followed by letters/`Nirugu` while rewriting chain-initial `Hr`/`Zr` to `Zr`; excludes lone `[Zwj+, Hr]` which draws long-tailed `Hr:fina`)
 - **Normalization (`contract`, C1–C4)** runs *only* inside `src/normalize.rs` right before `MNG.normalize.json` lookup (never in `shape()`):
   - **C1** standalone `A+Aa` → `A:isol`
   - **C2** `<bowed>+A+Aa` (chain-final, same chain) → `<bowed>+Aa:fina`

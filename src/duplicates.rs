@@ -11,7 +11,7 @@
 //! strictly separated:
 //!
 //! ```text
-//! Shaping (src/shaper.rs):        raw ─► expand (E1–E13) ─► canonical_controls
+//! Shaping (src/shaper.rs):        raw ─► expand (E1–E14) ─► canonical_controls
 //! Normalization (src/normalize.rs): shape ─► contract (C1–C4) ─► encode & verify (MNG.normalize.json)
 //! ```
 //!
@@ -22,9 +22,9 @@
 //! remains available as [`Shaper::shape_raw`](crate::Shaper::shape_raw) (and per token as
 //! [`Shaper::shape_detailed_raw`](crate::Shaper::shape_detailed_raw)).
 //!
-//! # Shaping: single-pass pre-control expansion (`expand`, E1–E13)
+//! # Shaping: single-pass pre-control expansion (`expand`, E1–E14)
 //!
-//! All thirteen visual equivalence rules unify in `shape` in one forward pass before
+//! All fourteen visual equivalence rules unify in `shape` in one forward pass before
 //! [`crate::controls::canonical_controls`]:
 //!
 //! | Rule | Source | Rewrites to | Condition | Witness |
@@ -40,10 +40,11 @@
 //! | E9 | `A:isol`  | `A Aa` | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | ᠡ / ᠡᠠ᠋ |
 //! | E10 | Lone `B` (`[B]`, `[B Zwj+]`, `[Zwj+ B Zwj+]`) | `U` | Lone `B` in its segment (bounded by word edge / `Mvs` / `Zwnj`, never `Nirugu`; keeps tailed `[Zwj+ B]` as `B:fina` and joined `B:init`/`B:medi`) | ᠪ / ᠪ‍ / ‍ᠪ‍ / ᠤ᠋ |
 //! | E11 | Lone `G` (`[G]`, `[G Zwj+]`, `[Zwj+ G Zwj+]`) | `I` | Lone `G` in its segment (bounded by word edge / `Mvs` / `Zwnj`, never `Nirugu`; `[Zwj+ G]` expands via E6 to `I Aa`, and joined `G:init`/`G:medi` stay `G`) | ᠭ᠌ / ᠬ᠌ / ᠭ᠌‍ / ‍ᠭ᠌‍ / ᠢ᠋ |
-//! | E12 | `Zr:medi` | `Hr` | `medi` only; keep `Zr:isol` and `Zr:init` | ᠠᡁᠠ / ᠠᠾᠠ |
-//! | E13 | `Zr:fina` | `Hr Zwj` | All `fina` positions (including lone `Zwj Zr`); visually medial-hook `Hr`, distinct from long-tailed `Hr:fina` | ᠠᡁ / ᠠᠾ‍, ‍ᡁ / ‍ᠾ‍ |
+//! | E12 | `Zr:medi` | `Hr` | `medi` after a letter or `Nirugu` (segment-initial `Zwj+ Zr …` is covered by E14) | ᠠᡁᠠ / ᠠᠾᠠ |
+//! | E13 | `Zr:fina` | `Hr Zwj` | `fina` after a letter or `Nirugu` (segment-initial lone `Zwj+ Zr` is covered by E14); visually medial-hook `Hr`, distinct from long-tailed `Hr:fina` | ᠠᡁ / ᠠᠾ‍, ᠊ᡁ / ᠊ᠾ‍ |
+//! | E14 | Segment-initial `Zwj+ Hr Zwj+`, `Zwj+ Zr [Zwj*]`, `Zwj+ (Hr\|Zr) <rest>` | `Zr` / `Zr <rest>` | Outer left boundary before `Zwj+` is word start / `Mvs` / `Zwnj` (never a letter or `Nirugu`); excludes lone `Zwj+ Hr` (long-tailed `Hr:fina` `‍ᠾ`) | ‍ᠾ‍ / ‍ᡁ / ‍ᡁ‍ / ᡁ, ‍ᠾᠠ / ‍ᡁᠠ / ᡁᠠ |
 //!
-//! Running all thirteen rules in a single pass *before* `canonical_controls` automatically lets
+//! Running all fourteen rules in a single pass *before* `canonical_controls` automatically lets
 //! the existing ZWJ/ZWNJ rules handle expanded forms uniformly (for example `Zwj G → Zwj I Aa → I Aa`,
 //! `Zwj B2 → Zwj O Aa → O Aa`, and `Nirugu Zwnj B → Nirugu Zwnj U → Nirugu U`), while
 //! [`crate::redundant_zwnj`]'s Z-Keep guard retains any `Zwnj` between `<bowed>` and a chain-final
@@ -159,19 +160,19 @@ fn preceded_by_bowed_through_zwj<T: UnitItem>(prefix: &[T]) -> bool {
     i > 0 && is_bowed(prefix[i - 1].unit())
 }
 
-/// Expand all thirteen visual duplicate / cross-unit equivalence rules (E1–E13) in a single pass
+/// Expand all fourteen visual duplicate / cross-unit equivalence rules (E1–E14) in a single pass
 /// into one flat `Vec`.
 ///
 /// Runs in shaping before [`crate::controls::canonical_controls`], so all expanded and merged
 /// units — including `G:fina` (`I Aa`), `B2` (`O Aa`), `<bowed> [Zwj*] Aa:fina`
 /// (`<bowed> [Zwj*] A Aa`), `A:isol` (`A Aa`), lone `B` → `U`, lone `G` → `I`, `Zr:medi` → `Hr`,
-/// and `Zr:fina` → `Hr Zwj` — are already in place when redundant ZWJ/ZWNJ rules inspect their
-/// neighbors.
+/// `Zr:fina` → `Hr Zwj`, and segment-initial `Zwj+ Hr/Zr` → `Zr` — are already in place when
+/// redundant ZWJ/ZWNJ rules inspect their neighbors.
 pub(crate) fn expand(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
     expand_items(shape)
 }
 
-/// Generic single-pass expansion (E1–E13) that preserves per-unit metadata carried by `T`.
+/// Generic single-pass expansion (E1–E14) that preserves per-unit metadata carried by `T`.
 ///
 /// Every rewritten unit inherits the metadata (e.g. source token index) of the unit that was
 /// rewritten.
@@ -196,21 +197,21 @@ pub(crate) fn expand_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
         // `[Zwj+ B Zwj+]`/`[Zwj+ G Zwj+]` (lone `medi`), bounded on both outer sides by word edges,
         // `Mvs`, or `Zwnj` (never a letter or `Nirugu`). Leaves `[Zwj+ B]` untouched as tailed
         // `B:fina`, and `[Zwj+ G]` to E6 (`G:fina → I Aa`).
+        let mut left_idx = start;
+        while left_idx > 0 && shape[left_idx - 1].unit() == WrittenUnit::Zwj {
+            left_idx -= 1;
+        }
+        let mut right_idx = end;
+        while right_idx < shape.len() && shape[right_idx].unit() == WrittenUnit::Zwj {
+            right_idx += 1;
+        }
+        let has_left_zwj = left_idx < start;
+        let has_right_zwj = right_idx > end;
+        let left_is_edge = left_idx == 0 || is_segment_edge(shape[left_idx - 1].unit());
+        let right_is_edge = right_idx == shape.len() || is_segment_edge(shape[right_idx].unit());
+
         if chain.len() == 1 {
             if let Some(target) = lone_unit_merge_target(chain[0].unit()) {
-                let mut left_idx = start;
-                while left_idx > 0 && shape[left_idx - 1].unit() == WrittenUnit::Zwj {
-                    left_idx -= 1;
-                }
-                let mut right_idx = end;
-                while right_idx < shape.len() && shape[right_idx].unit() == WrittenUnit::Zwj {
-                    right_idx += 1;
-                }
-                let has_left_zwj = left_idx < start;
-                let has_right_zwj = right_idx > end;
-                let left_is_edge = left_idx == 0 || is_segment_edge(shape[left_idx - 1].unit());
-                let right_is_edge =
-                    right_idx == shape.len() || is_segment_edge(shape[right_idx].unit());
                 if left_is_edge && right_is_edge && (!has_left_zwj || has_right_zwj) {
                     let left_zwj_count = start - left_idx;
                     debug_assert!(out[out.len() - left_zwj_count..]
@@ -224,12 +225,55 @@ pub(crate) fn expand_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
             }
         }
 
-        let left_tok = start.checked_sub(1).map(|i| shape[i].unit());
+        // E14: segment-initial short hook `Zwj+ + (Hr | Zr)` → `Zr`.
+        // When the outer left boundary before `Zwj+` is a segment edge (`start`, `Mvs`, or `Zwnj`
+        // — never a letter or `Nirugu`):
+        // - Lone `[Zwj+ Hr Zwj+]`, `[Zwj+ Zr]`, `[Zwj+ Zr Zwj+]` collapse to `[Zr]` (`"ᡁ"`),
+        //   while lone `[Zwj+ Hr]` (no right `Zwj` and no right letter/Nirugu) stays `[Zwj, Hr]`
+        //   because it draws long-tailed `Hr:fina` (`"‍ᠾ"`).
+        // - Non-lone `[Zwj+ (Hr|Zr) <rest>]` (followed by another letter in the same chain, or by
+        //   `Zwj*` + letter/`Nirugu`) strips the leading `Zwj+` and rewrites the chain-initial
+        //   unit to `Zr` (with `pad_left = 0`), matching `Zr:init` (`"ᡁᠠ"`, `"ᡁ᠊"`).
+        let mut stripped_seg_init_hook = false;
+        if has_left_zwj
+            && left_is_edge
+            && matches!(chain[0].unit(), WrittenUnit::Hr | WrittenUnit::Zr)
+        {
+            if chain.len() == 1 && right_is_edge {
+                if chain[0].unit() == WrittenUnit::Zr || has_right_zwj {
+                    let left_zwj_count = start - left_idx;
+                    debug_assert!(out[out.len() - left_zwj_count..]
+                        .iter()
+                        .all(|item| item.unit() == WrittenUnit::Zwj));
+                    out.truncate(out.len() - left_zwj_count);
+                    out.push(chain[0].with_unit(WrittenUnit::Zr));
+                    start = right_idx;
+                    continue;
+                }
+            } else {
+                let left_zwj_count = start - left_idx;
+                debug_assert!(out[out.len() - left_zwj_count..]
+                    .iter()
+                    .all(|item| item.unit() == WrittenUnit::Zwj));
+                out.truncate(out.len() - left_zwj_count);
+                stripped_seg_init_hook = true;
+            }
+        }
+
+        let left_tok = if stripped_seg_init_hook {
+            None
+        } else {
+            start.checked_sub(1).map(|i| shape[i].unit())
+        };
         let pad_left = usize::from(left_tok.is_some_and(is_joiner));
         let pad_right = usize::from(end < shape.len() && is_joiner(shape[end].unit()));
 
         let out_start = out.len();
         for (index, &item) in chain.iter().enumerate() {
+            if index == 0 && stripped_seg_init_hook {
+                out.push(item.with_unit(WrittenUnit::Zr));
+                continue;
+            }
             match unit_expansion(
                 item.unit(),
                 chain_position(index, chain.len(), pad_left, pad_right),
@@ -393,22 +437,30 @@ mod tests {
             let left_tok = start.checked_sub(1).map(|i| units[i]);
             let pad_left = usize::from(left_tok.is_some_and(is_joiner));
             let pad_right = usize::from(end < units.len() && is_joiner(units[end]));
+            let mut left_idx = start;
+            while left_idx > 0 && units[left_idx - 1] == Zwj {
+                left_idx -= 1;
+            }
+            let mut right_idx = end;
+            while right_idx < units.len() && units[right_idx] == Zwj {
+                right_idx += 1;
+            }
+            let has_left_zwj = left_idx < start;
+            let has_right_zwj = right_idx > end;
+            let left_is_edge = left_idx == 0 || is_segment_edge(units[left_idx - 1]);
+            let right_is_edge = right_idx == units.len() || is_segment_edge(units[right_idx]);
             if chain.len() == 1 && matches!(chain[0], B | G) {
-                let mut left_idx = start;
-                while left_idx > 0 && units[left_idx - 1] == Zwj {
-                    left_idx -= 1;
-                }
-                let mut right_idx = end;
-                while right_idx < units.len() && units[right_idx] == Zwj {
-                    right_idx += 1;
-                }
-                let has_left_zwj = left_idx < start;
-                let has_right_zwj = right_idx > end;
-                let left_is_edge = left_idx == 0 || is_segment_edge(units[left_idx - 1]);
-                let right_is_edge = right_idx == units.len() || is_segment_edge(units[right_idx]);
                 assert!(
                     !(left_is_edge && right_is_edge && (!has_left_zwj || has_right_zwj)),
                     "lone B/G survived: {context:?} -> {units:?}"
+                );
+            }
+            if has_left_zwj && left_is_edge && matches!(chain[0], Hr | Zr) {
+                let is_long_tailed_hr_fina =
+                    chain.len() == 1 && chain[0] == Hr && right_is_edge && !has_right_zwj;
+                assert!(
+                    is_long_tailed_hr_fina,
+                    "segment-initial Zwj+ Hr/Zr survived: {context:?} -> {units:?}"
                 );
             }
             for (index, &unit) in chain.iter().enumerate() {
@@ -498,18 +550,24 @@ mod tests {
         assert_eq!(expand(&[G, Nirugu]), [G, Nirugu]); // joined to Nirugu kept
         assert_eq!(expand(&[Nirugu, G, Zwj]), [Nirugu, G, Zwj]); // joined to Nirugu kept
 
-        // E12 / E13: Zr:medi → Hr, Zr:fina → Hr + Zwj; Zr:isol / Zr:init stay Zr
+        // E12 / E13 / E14: Zr:medi → Hr, Zr:fina → Hr + Zwj; segment-initial Zwj+ Hr/Zr → Zr
+        // (keeping long-tailed lone Zwj+Hr as [Zwj, Hr]); Zr:isol / Zr:init stay Zr.
         assert_eq!(expand(&[Zr]), [Zr]);
         assert_eq!(expand(&[Zr, Zwj]), [Zr, Zwj]); // Zr:init kept (canonical_controls drops Zwj)
         assert_eq!(expand(&[Zr, A]), [Zr, A]); // Zr:init kept
         assert_eq!(expand(&[Zr, Nirugu]), [Zr, Nirugu]); // Zr:init kept
         assert_eq!(expand(&[A, Zr, A]), [A, Hr, A]); // Zr:medi → Hr
-        assert_eq!(expand(&[Zwj, Zr, A]), [Zwj, Hr, A]); // Zr:medi → Hr
+        assert_eq!(expand(&[Nirugu, Zr, A]), [Nirugu, Hr, A]); // Nirugu + Zr:medi → Hr
         assert_eq!(expand(&[Nirugu, Zr, Nirugu]), [Nirugu, Hr, Nirugu]); // Zr:medi → Hr
         assert_eq!(expand(&[A, Zr]), [A, Hr, Zwj]); // Zr:fina → Hr + Zwj
-        assert_eq!(expand(&[Nirugu, Zr]), [Nirugu, Hr, Zwj]); // Zr:fina → Hr + Zwj
-        assert_eq!(expand(&[Zwj, Zr]), [Zwj, Hr, Zwj]); // Zr:fina → Hr + Zwj
-        assert_eq!(expand(&[Zwj, Zr, Zwj]), [Zwj, Hr, Zwj]); // Zr:medi → Hr
+        assert_eq!(expand(&[Nirugu, Zr]), [Nirugu, Hr, Zwj]); // Nirugu + Zr:fina → Hr + Zwj
+        assert_eq!(expand(&[Zwj, Zr]), [Zr]); // E14: segment-initial lone Zwj+Zr → Zr
+        assert_eq!(expand(&[Zwj, Zr, Zwj]), [Zr]); // E14: segment-initial lone Zwj+Zr+Zwj → Zr
+        assert_eq!(expand(&[Zwj, Hr, Zwj]), [Zr]); // E14: segment-initial lone Zwj+Hr+Zwj → Zr
+        assert_eq!(expand(&[Zwj, Hr]), [Zwj, Hr]); // long-tailed Hr:fina stays [Zwj, Hr]
+        assert_eq!(expand(&[Zwj, Zr, A]), [Zr, A]); // E14: segment-initial Zwj+Zr+A → Zr+A
+        assert_eq!(expand(&[Zwj, Hr, A]), [Zr, A]); // E14: segment-initial Zwj+Hr+A → Zr+A
+        assert_eq!(expand(&[Zwj, Hr, Nirugu]), [Zr, Nirugu]); // E14: segment-initial Zwj+Hr+Nirugu → Zr+Nirugu
         assert_eq!(expand(&[Zr, Zr]), [Zr, Hr, Zwj]); // Zr:init + Zr:fina
 
         // E7: B2 → O + Aa (unconditionally across all positions, including lone Zwj+B2)
@@ -846,9 +904,28 @@ mod tests {
                 &[U],
                 "\u{1824}\u{180B}",
             ),
-            // Zr:medi → Hr; Zr:fina → Hr + Zwj; Zr:isol/init stay Zr.
-            (&["\u{1841}", "\u{1841}\u{200D}"], &[Zr], "\u{1841}"),
-            (&["\u{1841}\u{1820}"], &[Zr, A], "\u{1841}\u{1820}\u{180C}"),
+            // Zr:isol/init & segment-initial Zwj+Hr/Zr → Zr; Zr:medi → Hr; Zr:fina → Hr + Zwj.
+            (
+                &[
+                    "\u{1841}",
+                    "\u{1841}\u{200D}",
+                    "\u{200D}\u{1841}",
+                    "\u{200D}\u{1841}\u{200D}",
+                    "\u{200D}\u{183E}\u{200D}",
+                ],
+                &[Zr],
+                "\u{1841}",
+            ),
+            (
+                &[
+                    "\u{1841}\u{1820}",
+                    "\u{200D}\u{1841}\u{1820}",
+                    "\u{200D}\u{183E}\u{1820}",
+                ],
+                &[Zr, A],
+                "\u{1841}\u{1820}\u{180C}",
+            ),
+            (&["\u{200D}\u{183E}"], &[Zwj, Hr], "\u{200D}\u{183E}"),
             (
                 &["\u{1820}\u{1841}\u{1820}", "\u{1820}\u{183E}\u{1820}"],
                 &[A, A, Hr, A],
@@ -862,15 +939,6 @@ mod tests {
                 ],
                 &[A, A, Hr, Zwj],
                 "\u{1820}\u{180B}\u{1820}\u{183E}\u{200D}",
-            ),
-            (
-                &[
-                    "\u{200D}\u{1841}",
-                    "\u{200D}\u{1841}\u{200D}",
-                    "\u{200D}\u{183E}\u{200D}",
-                ],
-                &[Zwj, Hr, Zwj],
-                "\u{200D}\u{183E}\u{200D}",
             ),
         ];
 
@@ -925,7 +993,11 @@ mod tests {
             ("\u{1841}\u{1820}", &[Zr, A][..]),               // ᡁᠠ (initial Zr)
             ("\u{1820}\u{1841}\u{1820}", &[A, A, Hr, A][..]), // ᠠᡁᠠ (medial Zr → Hr)
             ("\u{1820}\u{1841}", &[A, A, Hr, Zwj][..]),       // ᠠᡁ (final Zr → Hr+Zwj)
-            ("\u{200D}\u{1841}", &[Zwj, Hr, Zwj][..]),        // ‍ᡁ (lone final Zr → Zwj+Hr+Zwj)
+            ("\u{200D}\u{1841}", &[Zr][..]),                  // ‍ᡁ (segment-initial lone Zr → Zr)
+            ("\u{200D}\u{183E}\u{200D}", &[Zr][..]), // ‍ᠾ‍ (segment-initial lone Hr:medi → Zr)
+            ("\u{200D}\u{183E}", &[Zwj, Hr][..]),    // ‍ᠾ (long-tailed Hr:fina stays Zwj+Hr)
+            ("\u{200D}\u{183E}\u{1820}", &[Zr, A][..]), // ‍ᠾᠠ (segment-initial Hr:medi+A → Zr+A)
+            ("\u{200D}\u{1841}\u{1820}", &[Zr, A][..]), // ‍ᡁᠠ (segment-initial Zr+A → Zr+A)
         ] {
             assert_eq!(engine.shape(word).unwrap(), expected, "engine({word:?})");
             assert_eq!(font.shape(word).unwrap(), expected, "font({word:?})");

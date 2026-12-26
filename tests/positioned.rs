@@ -1882,7 +1882,7 @@ fn test_canonical_positioned_units_public_api() {
         ),
         (
             &[rec(WrittenUnit::Hr, UnitPosition::Medi)],
-            &[Zwj, WrittenUnit::Hr, Zwj],
+            &[WrittenUnit::Zr],
         ),
         (
             &[rec(WrittenUnit::Hr, UnitPosition::Fina)],

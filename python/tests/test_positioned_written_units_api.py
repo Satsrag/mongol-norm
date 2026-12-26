@@ -1232,7 +1232,8 @@ class TestCanonicalPositionedUnitsApi(unittest.TestCase):
             ([{"unit": "G", "position": "init"}], ["I"]),
             ([{"unit": "G", "position": "medi"}], ["I"]),
             ([{"unit": "Zr", "position": "init"}], ["Zr"]),
-            ([{"unit": "Hr", "position": "medi"}], ["Zwj", "Hr", "Zwj"]),
+            ([{"unit": "Hr", "position": "medi"}], ["Zr"]),
+            ([{"unit": "Hr", "position": "fina"}], ["Zwj", "Hr"]),
             ([{"unit": "Hr", "position": "fina"}], ["Zwj", "Hr"]),
             ([{"unit": "N", "position": "medi"}], ["Zwj", "N", "Zwj"]),
             (

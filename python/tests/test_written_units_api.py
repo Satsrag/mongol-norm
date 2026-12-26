@@ -375,7 +375,12 @@ class TestCanonicalUnitsApi(unittest.TestCase):
             (["Zwj", "G", "Zwj"], ["I"]),
             (["A", "Zr", "A"], ["A", "Hr", "A"]),
             (["A", "Zr"], ["A", "Hr", "Zwj"]),
-            (["Zwj", "Zr"], ["Zwj", "Hr", "Zwj"]),
+            (["Zwj", "Zr"], ["Zr"]),
+            (["Zwj", "Zr", "Zwj"], ["Zr"]),
+            (["Zwj", "Hr", "Zwj"], ["Zr"]),
+            (["Zwj", "Hr", "A"], ["Zr", "A"]),
+            (["Zwj", "Zr", "A"], ["Zr", "A"]),
+            (["Zwj", "Hr"], ["Zwj", "Hr"]),
             (["Mvs", "Zwnj", "Mvs"], ["Mvs"]),
         ]
         for raw, expected in cases:

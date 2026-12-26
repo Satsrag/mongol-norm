@@ -218,14 +218,20 @@ fn non_broken_borrowed_consonants_zr_and_cr_keep_no_stray_zwj() {
         );
     }
 
-    // Isolated and initial `Zr` stay `Zr` without stray Zwj; medial `Zr` merges into `Hr`
-    // without Zwj; final `Zr` merges into medial-hook `Hr + Zwj` (distinct from long-tailed `Hr:fina`).
+    // Isolated, initial, and segment-initial short-hook `Zr` stay `Zr` without stray Zwj;
+    // medial `Zr` merges into `Hr` without Zwj; final `Zr` after a letter/Nirugu merges into
+    // medial-hook `Hr + Zwj` (distinct from long-tailed `Hr:fina`).
     for (input, expected_shape, expect_zwj) in [
         ("\u{1841}", &[Zr][..], false),
         ("\u{1841}\u{1820}", &[Zr, A][..], false),
+        ("\u{200D}\u{1841}", &[Zr][..], false),
+        ("\u{200D}\u{1841}\u{200D}", &[Zr][..], false),
+        ("\u{200D}\u{183E}\u{200D}", &[Zr][..], false),
+        ("\u{200D}\u{1841}\u{1820}", &[Zr, A][..], false),
+        ("\u{200D}\u{183E}\u{1820}", &[Zr, A][..], false),
+        ("\u{200D}\u{183E}", &[Zwj, Hr][..], true),
         ("\u{1820}\u{1841}\u{1820}", &[A, A, Hr, A][..], false),
         ("\u{1820}\u{1841}", &[A, A, Hr, Zwj][..], true),
-        ("\u{200D}\u{1841}", &[Zwj, Hr, Zwj][..], true),
     ] {
         assert_eq!(s.shape(input).unwrap(), expected_shape, "shape({input:?})");
         let norm = s.normalize(input).unwrap();
@@ -460,7 +466,9 @@ fn font_shaper_parity_and_visual_form_round_trip_on_hudum_otf() {
                 (&[Hr], Position::Medi),
             ],
         ),
-        ("\u{200D}\u{1841}", &[(&[Hr], Position::Medi)]),
+        ("\u{200D}\u{1841}", &[(&[Zr], Position::Init)]),
+        ("\u{200D}\u{183E}\u{200D}", &[(&[Zr], Position::Init)]),
+        ("\u{200D}\u{183E}", &[(&[Hr], Position::Fina)]),
     ];
 
     for &(input, expected_visual_glyphs) in cases {

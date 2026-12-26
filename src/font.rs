@@ -173,7 +173,7 @@ pub struct ShapedGlyph {
 /// # Output contract
 ///
 /// [`FontShaper::shape`] is the same kind of sequence as [`Shaper::shape`](crate::Shaper::shape):
-/// single-pass duplicate and cross-unit visual equivalence expansion (`expand`, E1–E13) followed
+/// single-pass duplicate and cross-unit visual equivalence expansion (`expand`, E1–E14) followed
 /// by control canonicalization (`canonical_controls`: consecutive identical `Zwj`/`Zwnj`/`Mvs`
 /// runs merged, redundant `Zwj`/`Zwnj` dropped, tooth-preventing `Zwnj` and every `Nirugu`
 /// preserved). These post-passes
@@ -243,7 +243,7 @@ impl FontShaper {
 
     /// Shape `text` into its written-unit sequence, on the same contract as
     /// [`Shaper::shape`](crate::Shaper::shape): borrowed-form `Zwj` padding where `form != joining`,
-    /// single-pass duplicate and cross-unit visual equivalence expansion (`expand`, E1–E13), and
+    /// single-pass duplicate and cross-unit visual equivalence expansion (`expand`, E1–E14), and
     /// control canonicalization (consecutive identical `Zwj`/`Zwnj`/`Mvs` runs merged, redundant
     /// `Zwj`/`Zwnj` dropped, and every `Nirugu` preserved).
     pub fn shape(&self, text: &str) -> Result<Vec<WrittenUnit>, Error> {

@@ -297,7 +297,12 @@ fn test_canonical_units_public_api() {
         (&[WrittenUnit::Zr, Zwj], &[WrittenUnit::Zr]),
         (&[A, WrittenUnit::Zr, A], &[A, WrittenUnit::Hr, A]),
         (&[A, WrittenUnit::Zr], &[A, WrittenUnit::Hr, Zwj]),
-        (&[Zwj, WrittenUnit::Zr], &[Zwj, WrittenUnit::Hr, Zwj]),
+        (&[Zwj, WrittenUnit::Zr], &[WrittenUnit::Zr]),
+        (&[Zwj, WrittenUnit::Zr, Zwj], &[WrittenUnit::Zr]),
+        (&[Zwj, WrittenUnit::Hr, Zwj], &[WrittenUnit::Zr]),
+        (&[Zwj, WrittenUnit::Hr, A], &[WrittenUnit::Zr, A]),
+        (&[Zwj, WrittenUnit::Zr, A], &[WrittenUnit::Zr, A]),
+        (&[Zwj, WrittenUnit::Hr], &[Zwj, WrittenUnit::Hr]),
     ];
 
     for &(raw, expected) in cases {

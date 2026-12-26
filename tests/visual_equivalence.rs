@@ -222,12 +222,58 @@ fn lone_g_merges_into_i_with_zero_collision_against_i_init() {
 fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
     let s = shaper();
 
-    // Isolated and initial Zr stay Zr (distinct from crowned AHr of `ᠾ`).
+    // Segment-initial short hooks (`ᡁ`, `ᡁ‍`, `‍ᡁ`, `‍ᡁ‍`, `‍ᠾ‍`) all unify to `[Zr]` (`"ᡁ"`),
+    // and segment-initial short hook + following letter/Nirugu (`ᡁᠠ`, `‍ᡁᠠ`, `‍ᠾᠠ`, `ᡁ᠊`, `‍ᡁ᠊`, `‍ᠾ᠊`)
+    // unify to `[Zr, <rest>...]` without leading Zwj.
     for (input, expected_shape, expected_norm) in [
         ("\u{1841}", &[Zr][..], "\u{1841}"),
         ("\u{1841}\u{200D}", &[Zr][..], "\u{1841}"),
+        ("\u{200D}\u{1841}", &[Zr][..], "\u{1841}"),
+        ("\u{200D}\u{1841}\u{200D}", &[Zr][..], "\u{1841}"),
+        ("\u{200D}\u{183E}\u{200D}", &[Zr][..], "\u{1841}"),
         ("\u{1841}\u{1820}", &[Zr, A][..], "\u{1841}\u{1820}\u{180C}"),
+        (
+            "\u{200D}\u{1841}\u{1820}",
+            &[Zr, A][..],
+            "\u{1841}\u{1820}\u{180C}",
+        ),
+        (
+            "\u{200D}\u{183E}\u{1820}",
+            &[Zr, A][..],
+            "\u{1841}\u{1820}\u{180C}",
+        ),
         ("\u{1841}\u{180A}", &[Zr, Nirugu][..], "\u{1841}\u{180A}"),
+        (
+            "\u{200D}\u{1841}\u{180A}",
+            &[Zr, Nirugu][..],
+            "\u{1841}\u{180A}",
+        ),
+        (
+            "\u{200D}\u{183E}\u{180A}",
+            &[Zr, Nirugu][..],
+            "\u{1841}\u{180A}",
+        ),
+        // Zwnj / Mvs segment-edge boundaries trigger the same E14 unification.
+        (
+            "\u{1820}\u{200C}\u{200D}\u{183E}\u{200D}",
+            &[A, A, Zwnj, Zr][..],
+            "\u{1820}\u{180B}\u{1820}\u{180C}\u{200C}\u{1841}",
+        ),
+        (
+            "\u{1820}\u{200C}\u{200D}\u{183E}\u{1820}",
+            &[A, A, Zwnj, Zr, A][..],
+            "\u{1820}\u{180B}\u{1820}\u{180C}\u{200C}\u{1841}\u{1820}\u{180C}",
+        ),
+        (
+            "\u{1820}\u{202F}\u{200D}\u{183E}\u{200D}",
+            &[A, A, Mvs, Zr][..],
+            "\u{1820}\u{180B}\u{1820}\u{180C}\u{180E}\u{1841}",
+        ),
+        (
+            "\u{200D}\u{183E}\u{200D}\u{200C}\u{1822}\u{180B}",
+            &[Zr, I][..],
+            "\u{1841}\u{1822}",
+        ),
     ] {
         assert_eq!(s.shape(input).unwrap(), expected_shape, "shape({input:?})");
         assert_eq!(
@@ -240,8 +286,20 @@ fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
     assert!(!s
         .same_shape("\u{1841}\u{1820}", "\u{183E}\u{1820}")
         .unwrap());
+    // CRITICAL EXCLUSION: lone `\u{200D}ᠾ` draws long-tailed `Hr:fina` and stays `[Zwj, Hr]`.
+    assert_eq!(s.shape("\u{200D}\u{183E}").unwrap(), [Zwj, Hr]);
+    assert_eq!(s.normalize("\u{200D}\u{183E}").unwrap(), "\u{200D}\u{183E}");
+    assert!(!s.same_shape("\u{200D}\u{183E}", "\u{1841}").unwrap());
+    assert_eq!(
+        s.shape("\u{1820}\u{200C}\u{200D}\u{183E}").unwrap(),
+        [A, A, Zwnj, Zwj, Hr]
+    );
+    assert_eq!(
+        s.normalize("\u{1820}\u{200C}\u{200D}\u{183E}").unwrap(),
+        "\u{1820}\u{180B}\u{1820}\u{180C}\u{200C}\u{200D}\u{183E}"
+    );
 
-    // Medial Zr merges into Hr.
+    // Medial Zr after a letter or Nirugu merges into Hr.
     for (zr_form, hr_form, expected_shape, expected_norm) in [
         (
             "\u{1820}\u{1841}\u{1820}",
@@ -256,10 +314,16 @@ fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
             "\u{180A}\u{183E}\u{180A}",
         ),
         (
-            "\u{200D}\u{1841}\u{1820}",
-            "\u{200D}\u{183E}\u{1820}",
-            &[Zwj, Hr, A][..],
-            "\u{200D}\u{183E}\u{1820}\u{180C}",
+            "\u{180A}\u{1841}\u{1820}",
+            "\u{180A}\u{183E}\u{1820}",
+            &[Nirugu, Hr, A][..],
+            "\u{180A}\u{183E}\u{1820}\u{180C}",
+        ),
+        (
+            "\u{180A}\u{200D}\u{183E}\u{1820}",
+            "\u{180A}\u{183E}\u{1820}",
+            &[Nirugu, Hr, A][..],
+            "\u{180A}\u{183E}\u{1820}\u{180C}",
         ),
     ] {
         assert_eq!(
@@ -277,7 +341,7 @@ fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
         assert_eq!(s.normalize(hr_form).unwrap(), expected_norm);
     }
 
-    // Final Zr merges into medial-hook Hr + Zwj (distinct from long-tailed Hr:fina).
+    // Final Zr after a letter or Nirugu merges into medial-hook Hr + Zwj (distinct from long-tailed Hr:fina).
     for (zr_form, hr_form, expected_shape, expected_norm) in [
         (
             "\u{1820}\u{1841}",
@@ -292,16 +356,10 @@ fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
             "\u{180A}\u{183E}\u{200D}",
         ),
         (
-            "\u{200D}\u{1841}",
-            "\u{200D}\u{183E}\u{200D}",
-            &[Zwj, Hr, Zwj][..],
-            "\u{200D}\u{183E}\u{200D}",
-        ),
-        (
-            "\u{200D}\u{1841}\u{200D}",
-            "\u{200D}\u{183E}\u{200D}",
-            &[Zwj, Hr, Zwj][..],
-            "\u{200D}\u{183E}\u{200D}",
+            "\u{180A}\u{200D}\u{183E}\u{200D}",
+            "\u{180A}\u{183E}\u{200D}",
+            &[Nirugu, Hr, Zwj][..],
+            "\u{180A}\u{183E}\u{200D}",
         ),
     ] {
         assert_eq!(
@@ -403,10 +461,19 @@ fn positioned_written_units_match_cross_unit_equivalences() {
             &[Zr, A],
             "\u{1841}\u{1820}\u{180C}",
         ),
+        (&[rec(Hr, UnitPosition::Medi)], &[Zr], "\u{1841}"),
         (
-            &[rec(Hr, UnitPosition::Medi)],
-            &[Zwj, Hr, Zwj],
-            "\u{200D}\u{183E}\u{200D}",
+            &[rec(Mvs, UnitPosition::Control), rec(Hr, UnitPosition::Medi)],
+            &[Mvs, Zr],
+            "\u{180E}\u{1841}",
+        ),
+        (
+            &[
+                rec(Nirugu, UnitPosition::Control),
+                rec(Hr, UnitPosition::Medi),
+            ],
+            &[Nirugu, Hr, Zwj],
+            "\u{180A}\u{183E}\u{200D}",
         ),
         (
             &[rec(Hr, UnitPosition::Fina)],
@@ -480,8 +547,20 @@ fn font_shaper_matches_rule_engine_on_all_cross_unit_cases() {
         "\u{200D}\u{1841}",
         "\u{200D}\u{1841}\u{200D}",
         "\u{200D}\u{1841}\u{1820}",
+        "\u{200D}\u{1841}\u{180A}",
+        "\u{200D}\u{183E}",
+        "\u{200D}\u{183E}\u{200D}",
+        "\u{200D}\u{183E}\u{1820}",
+        "\u{200D}\u{183E}\u{180A}",
+        "\u{1820}\u{200C}\u{200D}\u{183E}\u{200D}",
+        "\u{1820}\u{200C}\u{200D}\u{183E}\u{1820}",
+        "\u{1820}\u{200C}\u{200D}\u{183E}",
+        "\u{1820}\u{202F}\u{200D}\u{183E}\u{200D}",
         "\u{180A}\u{1841}",
+        "\u{180A}\u{1841}\u{1820}",
         "\u{180A}\u{1841}\u{180A}",
+        "\u{180A}\u{200D}\u{183E}\u{200D}",
+        "\u{180A}\u{200D}\u{183E}\u{1820}",
         "\u{1841}\u{1841}",
         "\u{1820}\u{183E}",
         "\u{1820}\u{183E}\u{200D}",

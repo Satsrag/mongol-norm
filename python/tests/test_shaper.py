@@ -1913,9 +1913,18 @@ class TestBorrowedFormZwj(unittest.TestCase):
             ("\u200D\u182D\u180C\u200D", ["I"], "\u1822\u180B"),
             ("\u1841", ["Zr"], "\u1841"),
             ("\u1841\u1820", ["Zr", "A"], "\u1841\u1820\u180C"),
+            ("\u200D\u1841", ["Zr"], "\u1841"),
+            ("\u200D\u1841\u200D", ["Zr"], "\u1841"),
+            ("\u200D\u183E\u200D", ["Zr"], "\u1841"),
+            ("\u200D\u1841\u1820", ["Zr", "A"], "\u1841\u1820\u180C"),
+            ("\u200D\u183E\u1820", ["Zr", "A"], "\u1841\u1820\u180C"),
+            ("\u200D\u183E", ["Zwj", "Hr"], "\u200D\u183E"),
             ("\u1820\u1841\u1820", ["A", "A", "Hr", "A"], "\u1820\u180B\u1820\u183E\u1820\u180C"),
             ("\u1820\u1841", ["A", "A", "Hr", "Zwj"], "\u1820\u180B\u1820\u183E\u200D"),
-            ("\u200D\u1841", ["Zwj", "Hr", "Zwj"], "\u200D\u183E\u200D"),
+            ("\u180A\u1841", ["Nirugu", "Hr", "Zwj"], "\u180A\u183E\u200D"),
+            ("\u180A\u200D\u183E\u200D", ["Nirugu", "Hr", "Zwj"], "\u180A\u183E\u200D"),
+            ("\u180A\u1841\u1820", ["Nirugu", "Hr", "A"], "\u180A\u183E\u1820\u180C"),
+            ("\u180A\u200D\u183E\u1820", ["Nirugu", "Hr", "A"], "\u180A\u183E\u1820\u180C"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(self.s.shape(text), expected_shape)

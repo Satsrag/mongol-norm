@@ -10,7 +10,7 @@ mongol-norm/
 ├── src/                the engine — zero dependencies, MSRV 1.82, wasm32-clean
 │   ├── token.rs        tokenization, structural positions
 │   ├── rules.rs        the five shaping phases, one function per rule
-│   ├── duplicates.rs   single-pass duplicate expansion (E1–E9) and normalize tail contraction (C1–C4)
+│   ├── duplicates.rs   single-pass visual equivalence expansion (E1–E14) and normalize tail contraction (C1–C4)
 │   ├── controls.rs     control canonicalization loop (using redundant_zwj.rs and redundant_zwnj.rs)
 │   ├── shaper.rs       variant resolution: shape / same_shape / shape_detailed / canonical_units / trace
 │   ├── normalize.rs    the canonical normalizer
