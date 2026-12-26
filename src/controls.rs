@@ -1,31 +1,14 @@
-//! Canonical control policy: pure control-only passes shared by both shaping backends and all
-//! encoders.
-//!
-//! - [`drop_zwj_fixed_point`] (Step 2 of `canonical_units`, between `expand` and `replace`):
-//!   deduplicates consecutive `Zwj` runs and drops redundant `Zwj` controls to fixed point,
-//!   without merging `Mvs`/`Zwnj` or dropping `Zwnj`.
-//! - [`canonical_controls`] (Step 4 of `canonical_units`, after `replace`): merges identical
-//!   `Zwj`/`Zwnj`/`Mvs` runs, applies the complete ZWJ filter, then scans ZWNJ once, repeating
-//!   complete rounds until unchanged.
+//! Canonical control policy: after compound-unit expansion (`expand`, E1–E9), pre-replacement
+//! ZWJ stripping ([`crate::redundant_zwj::drop_redundant_zwj`]), and pure single-position
+//! cross-unit visual equivalence replacement (`replace`, R1–R4), merge identical runs, apply the
+//! complete ZWJ filter, then scan ZWNJ once. Repeat complete rounds until unchanged. This is a
+//! pure control-only written-unit transform, shared by both shaping backends and all encoders.
 
 use crate::generated::enums::WrittenUnit;
 use crate::redundant_zwj::drop_redundant_zwj_items;
 use crate::redundant_zwnj::drop_redundant_zwnj_items;
 use crate::shaper::UnitItem;
 use WrittenUnit::{Mvs, Zwj, Zwnj};
-
-/// Step 2 pre-replacement ZWJ pass: deduplicate consecutive `Zwj` runs and drop redundant `Zwj`
-/// controls to fixed point (no `Zwnj` dropping and no `Mvs`/`Zwnj` run merging).
-pub(crate) fn drop_zwj_fixed_point(input: &[WrittenUnit]) -> Vec<WrittenUnit> {
-    drop_zwj_fixed_point_items(input)
-}
-
-/// Metadata-preserving twin of [`drop_zwj_fixed_point`] for [`crate::Shaper::shape_detailed`].
-pub(crate) fn drop_zwj_fixed_point_items<T: UnitItem>(input: &[T]) -> Vec<T> {
-    // `drop_redundant_zwj_items` deduplicates consecutive `Zwj` runs (retaining the earliest
-    // token) and iterates redundant-`Zwj` removals to fixed point without touching `Mvs` or `Zwnj`.
-    drop_redundant_zwj_items(input)
-}
 
 pub(crate) fn canonical_controls(input: &[WrittenUnit]) -> Vec<WrittenUnit> {
     canonical_controls_items(input)

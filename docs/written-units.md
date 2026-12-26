@@ -2,7 +2,7 @@
 
 Authoritative reference for every variant of the [`WrittenUnit`](../src/generated/enums.rs) enum in **mongol-norm** (Hudum / Traditional Mongolian, `Locale::Mng`, canonical policy `mng-canonical/7`).
 
-A **written unit** is an opaque Hudum glyph-form identifier (serialized as a PascalCase contract string via `WrittenUnit::as_str()` in Rust, `str` in Python, and `+`-joined strings in the CLI). `Shaper::shape()` maps a Mongolian word to its **canonical written-unit sequence**: a four-step visual-equivalence fingerprint of the visible word (`expand(E1–E9) → drop_zwj_fixed_point → replace(R1–R4) → canonical_controls`).
+A **written unit** is an opaque Hudum glyph-form identifier (serialized as a PascalCase contract string via `WrittenUnit::as_str()` in Rust, `str` in Python, and `+`-joined strings in the CLI). `Shaper::shape()` maps a Mongolian word to its **canonical written-unit sequence**: a four-step visual-equivalence fingerprint of the visible word (`expand(E1–E9) → drop_redundant_zwj → replace(R1–R4) → canonical_controls`).
 
 > **Annotation convention:** Wherever a Mongolian example below contains invisible control characters (`MVS`, `NNBSP`, `ZWJ`, `ZWNJ`) or Free Variation Selectors (`FVS1–4`), its nominal character sequence is given in lowercase `[alias, ...]` notation — for example `‍ᠭ᠌` `[zwj, g, fvs2]`.
 
@@ -45,7 +45,7 @@ Nominal Unicode text
 Raw written units ──────────────────────► shape_raw() / shape_detailed_raw() / trace().written_by_token
   │                                       (all 42 WrittenUnit variants possible; all raw controls kept)
   ▼ 1. expand  (E1–E9, src/duplicates.rs — pure 1→2 compound-unit expansion)
-  ▼ 2. drop_zwj_fixed_point (src/controls.rs — dedup Zwj + redundant ZWJ drop to fixed point)
+  ▼ 2. drop_redundant_zwj (src/redundant_zwj.rs — dedup Zwj + redundant ZWJ drop to fixed point)
   ▼ 3. replace (R1–R4, src/replace.rs — pure single-position cross-unit replacement)
   ▼ 4. canonical_controls (src/controls.rs — full control-only dedup + ZWJ/ZWNJ drop w/ Z-Keep)
 Canonical shape ────────────────────────► shape() / shape_str() / shape_detailed() / trace().shape
@@ -191,7 +191,7 @@ Shaping runs a clean four-step pipeline across [`src/duplicates.rs`](../src/dupl
   - **E7** `B2` → `O+Aa` (unconditional, including lone `Zwj+B2` → `Zwj+O+Aa` → `O+Aa`)
   - **E8** `<bowed> [Zwj*] Aa:fina` → `<bowed> [Zwj*] A+Aa` (for `<bowed> ∈ {B, P, F, G, Gx, K, K2}`, never crossing `Nirugu`/`Mvs`/`Zwnj`)
   - **E9** `A:isol` → `A+Aa` (standalone `A` with no adjacent joiner)
-- **Step 2 — Pre-replacement ZWJ stripping (`drop_zwj_fixed_point`, `src/controls.rs`)**:
+- **Step 2 — Pre-replacement ZWJ stripping (`drop_redundant_zwj`, `src/redundant_zwj.rs`)**:
   - Deduplicates consecutive `Zwj` runs and drops redundant `Zwj` controls to fixed point (no `Zwnj` dropping and no `Mvs`/`Zwnj` merging). Because `B, G ∈ INIT_TO_ISOL ∩ MEDI_TO_INIT`, lone `[B, Zwj+]` / `[Zwj+, B, Zwj+]` fold to `[B]` and `[G, Zwj+]` / `[Zwj+, G, Zwj+]` fold to `[G]`.
 - **Step 3 — Pure single-position replacement (`replace`, R1–R4, `src/replace.rs`)** (unidirectional, zero `Zwj` deletion):
   - **R1** `B:isol` → `U` (unifies `U:isol | B:init | B:medi | U:fina`; keeps joined `B:init`/`B:medi` and tailed `B:fina` `[Zwj, B]`)

@@ -58,7 +58,7 @@ test("concise overall policy translates and connects both detailed references", 
   await expect(page.locator("h1")).toHaveText("Control-character removal policy");
   await expect(page.locator("ol a")).toHaveText(["ZWJ drop", "ZWNJ drop"]);
   await expect(page.locator("#p05-4")).toContainText("Repeat the complete round until nothing changes.");
-  const dropZwjLinks = page.locator('a[href="../zwj-drop-rules/"]', { hasText: "drop_zwj_fixed_point" });
+  const dropZwjLinks = page.locator('a[href="../zwj-drop-rules/"]', { hasText: "drop_redundant_zwj" });
   await expect(dropZwjLinks).toHaveCount(1);
   await page.getByRole("button", { name: "中文", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
@@ -83,7 +83,7 @@ test("duplicate unit reference translates text, tooltips and navigation without 
   await page.goto("/duplicate-unit-rules/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("h1")).toHaveText("Duplicate unit unification rules");
-  const dropZwjLinks = page.locator('a[href="../zwj-drop-rules/"]', { hasText: "drop_zwj_fixed_point" });
+  const dropZwjLinks = page.locator('a[href="../zwj-drop-rules/"]', { hasText: "drop_redundant_zwj" });
   await expect(dropZwjLinks).toHaveCount(2);
   const snapshot = () => page.locator(".render-queue").evaluateAll(queues => queues.map(queue => ({
     glyphs: [...queue.querySelectorAll("path")].map(path => path.getAttribute("d")),

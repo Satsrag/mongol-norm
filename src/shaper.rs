@@ -4,14 +4,13 @@
 //! `docs/written-units.md`.
 use std::collections::{HashMap, HashSet};
 
-use crate::controls::{
-    canonical_controls, canonical_controls_items, drop_zwj_fixed_point, drop_zwj_fixed_point_items,
-};
+use crate::controls::{canonical_controls, canonical_controls_items};
 use crate::duplicates::{expand, expand_items};
 use crate::generated::enums::{Alias, Condition, WrittenUnit};
 use crate::generated::mng;
 use crate::generated::mng_normalize;
 use crate::normalize::NormalizeTable;
+use crate::redundant_zwj::{drop_redundant_zwj, drop_redundant_zwj_items};
 use crate::replace::{replace, replace_items};
 use crate::rules::{self, Rule};
 use crate::tables::{Fvs, Letter, Locale, LocaleData, ParticleSym, Position, Variant};
@@ -90,7 +89,7 @@ pub struct TokenDetail {
     ///
     /// In [`Shaper::shape_detailed`], these are the final canonical units after single-pass
     /// duplicate expansion (`expand`, E1–E9), pre-replacement ZWJ stripping
-    /// (`drop_zwj_fixed_point`), pure single-position cross-unit replacement (`replace`, R1–R4),
+    /// (`drop_redundant_zwj`), pure single-position cross-unit replacement (`replace`, R1–R4),
     /// and full control canonicalization (`canonical_controls`), so concatenating `written` across
     /// all tokens equals
     /// [`Shaper::shape`]. Structural controls carry `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]`
@@ -523,7 +522,7 @@ impl Shaper {
     /// A ZWNJ breaks the cursive chain — the letter before it is written `fina` (or `isol`), the
     /// letter after it `init` (or `isol`) — while the context rules look through it, as they do
     /// in the reference font. Shaping runs a four-step pipeline: compound-unit expansion
-    /// (`expand`, E1–E9), pre-replacement ZWJ stripping (`drop_zwj_fixed_point`), pure
+    /// (`expand`, E1–E9), pre-replacement ZWJ stripping (`drop_redundant_zwj`), pure
     /// single-position cross-unit visual equivalence replacement (`replace`, R1–R4), and pure
     /// control canonicalization (`canonical_controls`: consecutive identical ZWJ, ZWNJ and MVS
     /// runs merge and complete ZWJ/ZWNJ rounds repeat until stable). The control pass removes a
@@ -536,7 +535,7 @@ impl Shaper {
     /// medial `Hx`, `Cr` (all positions), final `G` (including lone `Zwj + G`), `B2` (all
     /// positions, including lone `Zwj + B2`), `<bowed> [Zwj*] Aa:fina`, and standalone `A:isol`
     /// into `O A`, `A A`, `N N`, `O O`, `I Aa`, `O Aa`, `<bowed> [Zwj*] A Aa`, and `A Aa`.
-    /// Pre-replacement ZWJ stripping (`drop_zwj_fixed_point`) drops redundant `Zwj`s (including
+    /// Pre-replacement ZWJ stripping (`drop_redundant_zwj`) drops redundant `Zwj`s (including
     /// `[B, Zwj]` / `[Zwj, B, Zwj]` → `[B]` and `[G, Zwj]` / `[Zwj, G, Zwj]` → `[G]`), after which
     /// four pure single-position replacement rules (`R1–R4`) unify `B:isol` → `U`, `G:isol` → `I`,
     /// `Zr:isol`/`Zr:init`/`Zr:medi` → `Hr`, and `Zr:fina` → `Hr Zwj` (leaving `Hr` as a full
@@ -565,7 +564,7 @@ impl Shaper {
     /// `normalize_written_units([L, I, Zwj, Aa])` and `normalize("ᠯᠢ\u{200D}ᠡ᠋")` on one contract.
     ///
     /// Runs the four-step shaping pipeline: compound-unit expansion (`expand`, E1–E9),
-    /// pre-replacement ZWJ stripping (`drop_zwj_fixed_point`), pure single-position cross-unit
+    /// pre-replacement ZWJ stripping (`drop_redundant_zwj`), pure single-position cross-unit
     /// visual equivalence replacement (`replace`, R1–R4: `B:isol → U`, `G:isol → I`,
     /// `Zr:isol/init/medi → Hr`, `Zr:fina → Hr Zwj`), and full control canonicalization
     /// (`canonical_controls`: consecutive identical `Zwj` / `Zwnj` / `Mvs` runs merge and redundant
@@ -616,7 +615,7 @@ impl Shaper {
     /// Returns one [`TokenDetail`] per token (letters, MVS/NNBSP, nirugu, ZWJ, and ZWNJ). Each
     /// token's `position`, `fvs`, and `condition` record the UTN #57 rule-pipeline state before
     /// duplicate expansion and control canonicalization, while `written` holds the final canonical
-    /// written units attributed to that token after `expand` (E1–E9), `drop_zwj_fixed_point`,
+    /// written units attributed to that token after `expand` (E1–E9), `drop_redundant_zwj`,
     /// `replace` (R1–R4), and `canonical_controls`:
     ///
     /// - Structural controls emit `[Mvs]` / `[Nirugu]` / `[Zwj]` / `[Zwnj]` when kept. When
@@ -712,7 +711,7 @@ impl Shaper {
 /// outline from a different positional `form` than its `joining` slot.
 ///
 /// Whenever `form` joins on a side where `joining` does not, emitting a virtual `Zwj` on that side
-/// before `expand` (E1–E9), `drop_zwj_fixed_point`, `replace` (R1–R4), and `canonical_controls`
+/// before `expand` (E1–E9), `drop_redundant_zwj`, `replace` (R1–R4), and `canonical_controls`
 /// preserves the actual visual form:
 ///
 /// - isolated `ᠨ\u{180B}` (`u1828.A.init._isol`), `ᠵ` (`u1835.I.init._isol`), `ᠶ\u{180B}`
@@ -738,7 +737,7 @@ pub(crate) fn borrowed_form_padding(form: Position, joining: Position) -> (bool,
 
 /// The public shape of an engine-level unit sequence:
 /// 1. `expand` (E1–E9, pure 1→2 compound-unit expansion),
-/// 2. `drop_zwj_fixed_point` (dedup consecutive `Zwj` + drop redundant `Zwj` to fixed point),
+/// 2. `drop_redundant_zwj` (dedup consecutive `Zwj` + drop redundant `Zwj` to fixed point),
 /// 3. `replace` (R1–R4, pure single-position cross-unit visual equivalence replacement),
 /// 4. `canonical_controls` (full control fixpoint: merge runs → drop ZWJ → drop ZWNJ).
 ///
@@ -746,7 +745,7 @@ pub(crate) fn borrowed_form_padding(form: Position, joining: Position) -> (bool,
 /// compare unit for unit.
 pub(crate) fn canonical_units(raw: &[WrittenUnit]) -> Vec<WrittenUnit> {
     let expanded = expand(raw);
-    let zwj_dropped = drop_zwj_fixed_point(&expanded);
+    let zwj_dropped = drop_redundant_zwj(&expanded);
     let replaced = replace(&zwj_dropped);
     canonical_controls(&replaced)
 }
@@ -755,7 +754,7 @@ pub(crate) fn canonical_units(raw: &[WrittenUnit]) -> Vec<WrittenUnit> {
 /// [`Shaper::shape_detailed`].
 fn canonical_units_sourced(raw: &[SourcedUnit]) -> Vec<SourcedUnit> {
     let expanded = expand_items(raw);
-    let zwj_dropped = drop_zwj_fixed_point_items(&expanded);
+    let zwj_dropped = drop_redundant_zwj_items(&expanded);
     let replaced = replace_items(&zwj_dropped);
     canonical_controls_items(&replaced)
 }

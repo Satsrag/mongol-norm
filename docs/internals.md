@@ -36,14 +36,14 @@ After raw shaping, public shape (`Shaper::shape`, `Shaper::shape_detailed`, `Fon
 **single-pass** pipeline:
 
 ```text
-Shaping:       raw ─► 1. expand (E1–E9) ─► 2. drop_zwj_fixed_point ─► 3. replace (R1–R4) ─► 4. canonical_controls
+Shaping:       raw ─► 1. expand (E1–E9) ─► 2. drop_redundant_zwj ─► 3. replace (R1–R4) ─► 4. canonical_controls
 Normalization: shape ─► contract (C1–C5) ─► encode & verify (unchanged MNG.normalize.json)
 ```
 
 First, `expand` (`src/duplicates.rs`) runs once over the raw written-unit sequence and applies all
 nine pure 1→2 compound-unit expansion rules (`E1–E9`: `Dd`, `Cr`, medial `H`, medial `Hx`, final
 `G`, all-position `B2`, `<bowed> [Zwj*] Aa:fina`, and standalone `A:isol`). Second,
-`drop_zwj_fixed_point` (`src/controls.rs`) deduplicates consecutive `Zwj` runs and drops redundant
+`drop_redundant_zwj` (`src/redundant_zwj.rs`) deduplicates consecutive `Zwj` runs and drops redundant
 `Zwj` controls to fixed point (with no `Zwnj` dropping and no `Mvs`/`Zwnj` merging); because
 `INIT_TO_ISOL` includes `B` and `G`, lone `[B, Zwj]` / `[Zwj, B, Zwj]` collapse to `[B]` and
 `[G, Zwj]` / `[Zwj, G, Zwj]` collapse to `[G]`. Third, `replace` (`src/replace.rs`) runs a 100%
@@ -95,7 +95,7 @@ the ZWJ is invisible — yet kept as a `Zwj` token it broke "same shape ⟹ same
 `[b, zwj, a, fvs1]` was `B Zwj Aa` instead of `B A Aa`). Issue #33 has the full study.
 
 `shape` therefore drops every ZWJ that changes no glyph. The filter (`src/redundant_zwj.rs`) runs
-in Step 2 (`drop_zwj_fixed_point`, between `expand` E1–E9 and `replace` R1–R4) and again inside
+in Step 2 (`drop_redundant_zwj`, between `expand` E1–E9 and `replace` R1–R4) and again inside
 Step 4 (`canonical_controls`) —
 for example, E8 expands `ᠪ‍ᠠ᠋` `[b, zwj, a, fvs1]` (`B Zwj Aa`) to `B Zwj A Aa` and the filter then
 drops the interior `Zwj` to give `B A Aa`, while `‍ᠭ` `[zwj, g]` (`Zwj G`) expands to `Zwj I Aa`
@@ -221,7 +221,7 @@ this crate's whole reason to exist. Nine written units break that promise: they 
 the same ink as a sequence of other units, so two spellings of one word shaped differently.
 
 Shaping runs pure 1→2 compound-unit expansion `expand` (E1–E9, `src/duplicates.rs`),
-pre-replacement ZWJ stripping `drop_zwj_fixed_point` (`src/controls.rs`), and pure single-position
+pre-replacement ZWJ stripping `drop_redundant_zwj` (`src/redundant_zwj.rs`), and pure single-position
 cross-unit replacement `replace` (R1–R4, `src/replace.rs`), followed by full control
 canonicalization `canonical_controls` (`src/controls.rs`).
 See [`written-units.md`](written-units.md) for the complete catalog of which `WrittenUnit` variants
@@ -243,7 +243,7 @@ can and cannot appear in `shape()`.
 
 ### Step 3: pure single-position `replace` (R1–R4, `src/replace.rs`)
 
-Because Step 2 (`drop_zwj_fixed_point`) already folds redundant edge `Zwj` controls (including
+Because Step 2 (`drop_redundant_zwj`) already folds redundant edge `Zwj` controls (including
 `[B, Zwj]` / `[Zwj, B, Zwj]` → `[B]` and `[G, Zwj]` / `[Zwj, G, Zwj]` → `[G]` via
 `B, G ∈ INIT_TO_ISOL ∩ MEDI_TO_INIT`), `replace` is a pure single-position `(unit, position)`
 rewrite with zero `Zwj` deletion:
@@ -401,7 +401,7 @@ The exact canonical selection policy is frozen as **`mng-canonical/7`**. It is a
 version alongside them and rebuild those keys if a future release changes it.
 
 **`mng-canonical/7` preserves borrowed positional glyph outlines (emitting virtual edge `Zwj`
-padding before `expand(E1–E9) → drop_zwj_fixed_point → replace(R1–R4) → canonical_controls` whenever a glyph's visual
+padding before `expand(E1–E9) → drop_redundant_zwj → replace(R1–R4) → canonical_controls` whenever a glyph's visual
 `form` joins on a side where its `joining` slot does not) and adds cross-unit visual equivalence
 unifications (`B:isol → U`, `G:isol → I`, and all `Zr → Hr` / `Hr Zwj`):**
 - Isolated `ᠨ᠋` (`[n, fvs1]`, `u1828.A.init._isol`) preserves `A:init` as `A Zwj` (`"ᠠ᠋‍"`

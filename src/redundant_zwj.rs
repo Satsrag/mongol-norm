@@ -80,7 +80,7 @@ pub(crate) const MEDI_TO_FINA: &[WrittenUnit] = &[O];
 
 /// Segment-final `U Zwj` with `U` alone in its segment → `U` (`U:init` → `U:isol`).
 ///
-/// Includes `B` and `G` so Step 2 (`drop_zwj_fixed_point`, before `replace`) collapses lone
+/// Includes `B` and `G` so Step 2 (`drop_redundant_zwj`, before `replace`) collapses lone
 /// `[B, Zwj]` / `[Zwj, B, Zwj]` → `[B]` and `[G, Zwj]` / `[Zwj, G, Zwj]` → `[G]`, allowing Step 3
 /// (`replace`, R1–R2) to stay a pure `(unit, Position::Isol)` rewrite (`B:isol → U`, `G:isol → I`).
 /// By contrast, `redundant_zwnj::ISOL_TO_INIT` intentionally omits `B` and `G` because `replace`
@@ -91,7 +91,6 @@ pub(crate) const INIT_TO_ISOL: &[WrittenUnit] = &[
 ];
 
 /// Remove every redundant `Zwj` from a written-unit sequence (see the module docs).
-#[cfg(test)]
 pub(crate) fn drop_redundant_zwj(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
     drop_redundant_zwj_items(shape)
 }

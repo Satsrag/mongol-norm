@@ -12,7 +12,7 @@
 //! ```text
 //! Shaping (src/shaper.rs):
 //!     raw ─► 1. expand (E1–E9, src/duplicates.rs)
-//!         ─► 2. drop_zwj_fixed_point (src/controls.rs)
+//!         ─► 2. drop_redundant_zwj (src/redundant_zwj.rs)
 //!         ─► 3. replace (R1–R4, src/replace.rs)
 //!         ─► 4. canonical_controls (src/controls.rs)
 //! Normalization (src/normalize.rs):
@@ -43,7 +43,7 @@
 //! | E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final (`pad_right == 0`), immediately preceded by `<bowed>` in the same chain or across `Zwj+` (never crossing `Nirugu`/`Mvs`/`Zwnj`) | ᠪᠠ / ᠪᠠᠠ᠋ / ᠪ‍ᠠ᠋ |
 //! | E9 | `A:isol`  | `A Aa` | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | ᠡ / ᠡᠠ᠋ |
 //!
-//! Running `expand` (E1–E9), then `drop_zwj_fixed_point`, then pure single-position `replace`
+//! Running `expand` (E1–E9), then `drop_redundant_zwj`, then pure single-position `replace`
 //! (R1–R4), then `canonical_controls` automatically lets the pure control tables handle expanded
 //! and replaced forms uniformly (for example `Zwj G → Zwj I Aa → I Aa`,
 //! `Zwj B2 → Zwj O Aa → O Aa`, `B Zwj → B → U`, `Zwj Zr → Zwj Hr Zwj → Hr`, and
@@ -81,7 +81,7 @@
 //! `data/ligatures.ts` (required `BAa`/`PAa`/`FAa`/`GAa`/`GxAa`/`KAa`/`K2Aa`), and this crate's
 //! `rules::iii5_post_bowed_at`.
 //!
-//! `expand` (E1–E9), `drop_zwj_fixed_point`, and `replace` (R1–R4) eliminate all `Dd`, `Cr`,
+//! `expand` (E1–E9), `drop_redundant_zwj`, and `replace` (R1–R4) eliminate all `Dd`, `Cr`,
 //! `B2`, `Zr`, `H:medi`, `Hx:medi`, `G:fina`, `A:isol`, `<bowed> [Zwj*] Aa:fina`, `B:isol`, and
 //! `G:isol` in one pass, and `canonical_controls` (pure control-only tables plus the Z-Keep guard)
 //! can never recreate any of them. Hence

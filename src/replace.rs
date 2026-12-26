@@ -2,13 +2,13 @@
 //!
 //! Runs in [`crate::shaper::canonical_units`] after compound-unit expansion
 //! (`crate::duplicates::expand`, E1–E9) and the pre-replacement ZWJ pass
-//! (`crate::controls::drop_zwj_fixed_point`), and before full control canonicalization
+//! (`crate::redundant_zwj::drop_redundant_zwj`), and before full control canonicalization
 //! (`crate::controls::canonical_controls`):
 //!
 //! ```text
 //! Shaping (src/shaper.rs):
 //!     raw ─► 1. expand (E1–E9, src/duplicates.rs)
-//!         ─► 2. drop_zwj_fixed_point (src/controls.rs)
+//!         ─► 2. drop_redundant_zwj (src/redundant_zwj.rs)
 //!         ─► 3. replace (R1–R4, src/replace.rs)
 //!         ─► 4. canonical_controls (src/controls.rs)
 //! Normalization (src/normalize.rs):
@@ -117,7 +117,7 @@ mod tests {
         assert_eq!(replace(&[G, Nirugu]), [G, Nirugu]);
         assert_eq!(replace(&[G, Zwnj, Aa]), [I, Zwnj, Aa]);
 
-        // Combined with Step 2 (drop_zwj_fixed_point), canonical_units folds lone ZWJ-padded B/G:
+        // Combined with Step 2 (drop_redundant_zwj), canonical_units folds lone ZWJ-padded B/G:
         assert_eq!(canonical_units(&[B, Zwj]), [U]);
         assert_eq!(canonical_units(&[Zwj, B, Zwj]), [U]);
         assert_eq!(canonical_units(&[Zwj, B]), [Zwj, B]);
