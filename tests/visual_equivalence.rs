@@ -6,11 +6,12 @@
 //! 2. Lone `G` (`G:isol`, lone `G + Zwj`, lone `Zwj + G + Zwj`) → `I` (unifying
 //!    `I:isol | G:init | G:medi | I:fina` with zero collision with `[I, Zwj]` from `ᠵ`/`ᠶ᠋`,
 //!    while keeping joined `G:init`/`G:medi` as `G` and `G:fina` expanding to `I + Aa`).
-//! 3. `Zr:medi` → `Hr` and `Zr:fina` → `Hr + Zwj` (matching `hudum.otf`'s medial-hook `Hr`,
-//!    distinct from long-tailed `Hr:fina`, while keeping `Zr:isol` and `Zr:init` as `Zr`).
+//! 3. All `Zr` forms unify into `Hr` (`Zr:isol`/`init`/`medi` → `Hr`, `Zr:fina` → `Hr + Zwj`),
+//!    making `Hr` a full 4-position canonical unit (`isol`/`init`/`medi` = short hook, `fina` =
+//!    long curved tail).
 
 use mongol_norm::{Locale, PositionedWrittenUnit, Shaper, UnitPosition, WrittenUnit};
-use WrittenUnit::{Aa, Hr, Mvs, Nirugu, Zr, Zwj, Zwnj, A, B, G, I, O, U};
+use WrittenUnit::{Aa, Hr, Mvs, Nirugu, Zr, Zwj, Zwnj, A, B, G, I, L, N, O, U};
 
 fn shaper() -> Shaper {
     Shaper::new(Locale::Mng)
@@ -222,58 +223,94 @@ fn lone_g_merges_into_i_with_zero_collision_against_i_init() {
 fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
     let s = shaper();
 
-    // Segment-initial short hooks (`ᡁ`, `ᡁ‍`, `‍ᡁ`, `‍ᡁ‍`, `‍ᠾ‍`) all unify to `[Zr]` (`"ᡁ"`),
-    // and segment-initial short hook + following letter/Nirugu (`ᡁᠠ`, `‍ᡁᠠ`, `‍ᠾᠠ`, `ᡁ᠊`, `‍ᡁ᠊`, `‍ᠾ᠊`)
-    // unify to `[Zr, <rest>...]` without leading Zwj.
+    // All `Zr` forms unify into `Hr` (`isol`/`init`/`medi` = short hook, `fina` = long curved tail):
+    // isolated/initial short hooks (`ᡁ`, `ᡁ‍`, `‍ᡁ`, `‍ᡁ‍`, `‍ᠾ‍`) unify to `[Hr]` (`"ᡁ"`), and
+    // initial short hook + following letter/Nirugu (`ᡁᠠ`, `‍ᡁᠠ`, `‍ᠾᠠ`, `ᡁ᠊`, `‍ᡁ᠊`, `‍ᠾ᠊`)
+    // unify to `[Hr, <rest>...]` without leading Zwj.
     for (input, expected_shape, expected_norm) in [
-        ("\u{1841}", &[Zr][..], "\u{1841}"),
-        ("\u{1841}\u{200D}", &[Zr][..], "\u{1841}"),
-        ("\u{200D}\u{1841}", &[Zr][..], "\u{1841}"),
-        ("\u{200D}\u{1841}\u{200D}", &[Zr][..], "\u{1841}"),
-        ("\u{200D}\u{183E}\u{200D}", &[Zr][..], "\u{1841}"),
-        ("\u{1841}\u{1820}", &[Zr, A][..], "\u{1841}\u{1820}\u{180C}"),
+        ("\u{1841}", &[Hr][..], "\u{1841}"),
+        ("\u{1841}\u{200D}", &[Hr][..], "\u{1841}"),
+        ("\u{200D}\u{1841}", &[Hr][..], "\u{1841}"),
+        ("\u{200D}\u{1841}\u{200D}", &[Hr][..], "\u{1841}"),
+        ("\u{200D}\u{183E}\u{200D}", &[Hr][..], "\u{1841}"),
+        ("\u{1841}\u{1820}", &[Hr, A][..], "\u{1841}\u{1820}\u{180C}"),
         (
             "\u{200D}\u{1841}\u{1820}",
-            &[Zr, A][..],
+            &[Hr, A][..],
             "\u{1841}\u{1820}\u{180C}",
         ),
         (
             "\u{200D}\u{183E}\u{1820}",
-            &[Zr, A][..],
+            &[Hr, A][..],
             "\u{1841}\u{1820}\u{180C}",
         ),
-        ("\u{1841}\u{180A}", &[Zr, Nirugu][..], "\u{1841}\u{180A}"),
+        ("\u{1841}\u{180A}", &[Hr, Nirugu][..], "\u{1841}\u{180A}"),
         (
             "\u{200D}\u{1841}\u{180A}",
-            &[Zr, Nirugu][..],
+            &[Hr, Nirugu][..],
             "\u{1841}\u{180A}",
         ),
         (
             "\u{200D}\u{183E}\u{180A}",
-            &[Zr, Nirugu][..],
+            &[Hr, Nirugu][..],
             "\u{1841}\u{180A}",
         ),
-        // Zwnj / Mvs segment-edge boundaries trigger the same E14 unification.
+        // Zwnj / Mvs segment-edge boundaries and pure Zwnj drop tables for Hr.
         (
             "\u{1820}\u{200C}\u{200D}\u{183E}\u{200D}",
-            &[A, A, Zwnj, Zr][..],
+            &[A, A, Zwnj, Hr][..],
             "\u{1820}\u{180B}\u{1820}\u{180C}\u{200C}\u{1841}",
         ),
         (
             "\u{1820}\u{200C}\u{200D}\u{183E}\u{1820}",
-            &[A, A, Zwnj, Zr, A][..],
+            &[A, A, Zwnj, Hr, A][..],
             "\u{1820}\u{180B}\u{1820}\u{180C}\u{200C}\u{1841}\u{1820}\u{180C}",
         ),
         (
             "\u{1820}\u{202F}\u{200D}\u{183E}\u{200D}",
-            &[A, A, Mvs, Zr][..],
+            &[A, A, Mvs, Hr][..],
             "\u{1820}\u{180B}\u{1820}\u{180C}\u{180E}\u{1841}",
+        ),
+        // Hr is in ISOL_TO_INIT and INIT_TO_MEDI, and OUT of ISOL_TO_FINA / FINA_TO_MEDI:
+        (
+            "\u{1828}\u{200C}\u{1841}",
+            &[N, Zwnj, Hr][..],
+            "\u{1828}\u{200C}\u{1841}",
+        ),
+        (
+            "\u{1828}\u{200C}\u{1841}\u{1820}",
+            &[N, Hr, A][..],
+            "\u{1828}\u{183E}\u{1820}\u{180C}",
+        ),
+        (
+            "\u{1841}\u{200C}\u{1822}\u{180B}",
+            &[Hr, I][..],
+            "\u{1841}\u{1822}",
         ),
         (
             "\u{200D}\u{183E}\u{200D}\u{200C}\u{1822}\u{180B}",
-            &[Zr, I][..],
+            &[Hr, I][..],
             "\u{1841}\u{1822}",
         ),
+        // Crowned initial ᠾ / ᡀ stay distinct from bare short-hook Hr.
+        (
+            "\u{183E}",
+            &[A, Hr, Zwj][..],
+            "\u{1820}\u{180B}\u{183E}\u{200D}",
+        ),
+        (
+            "\u{183E}\u{1820}",
+            &[A, Hr, A][..],
+            "\u{1820}\u{180B}\u{183E}\u{1820}\u{180C}",
+        ),
+        ("\u{1840}", &[L, Hr, Zwj][..], "\u{182F}\u{183E}\u{200D}"),
+        (
+            "\u{1820}\u{1840}",
+            &[A, A, L, Hr, Zwj][..],
+            "\u{1820}\u{180B}\u{1820}\u{182F}\u{183E}\u{200D}",
+        ),
+        // Long curved tail forms.
+        ("\u{180A}\u{183E}", &[Nirugu, Hr][..], "\u{180A}\u{183E}"),
     ] {
         assert_eq!(s.shape(input).unwrap(), expected_shape, "shape({input:?})");
         assert_eq!(
@@ -454,17 +491,23 @@ fn positioned_written_units_match_cross_unit_equivalences() {
             &[A, G, A],
             "\u{1820}\u{180B}\u{182D}\u{180C}\u{1821}\u{180C}",
         ),
-        // Zr and Hr
-        (&[rec(Zr, UnitPosition::Init)], &[Zr], "\u{1841}"),
+        // Hr and backward-compatible Zr
+        (&[rec(Hr, UnitPosition::Init)], &[Hr], "\u{1841}"),
         (
-            &[rec(Zr, UnitPosition::Init), rec(A, UnitPosition::Fina)],
-            &[Zr, A],
+            &[rec(Hr, UnitPosition::Init), rec(A, UnitPosition::Fina)],
+            &[Hr, A],
             "\u{1841}\u{1820}\u{180C}",
         ),
-        (&[rec(Hr, UnitPosition::Medi)], &[Zr], "\u{1841}"),
+        (&[rec(Zr, UnitPosition::Init)], &[Hr], "\u{1841}"),
+        (
+            &[rec(Zr, UnitPosition::Init), rec(A, UnitPosition::Fina)],
+            &[Hr, A],
+            "\u{1841}\u{1820}\u{180C}",
+        ),
+        (&[rec(Hr, UnitPosition::Medi)], &[Hr], "\u{1841}"),
         (
             &[rec(Mvs, UnitPosition::Control), rec(Hr, UnitPosition::Medi)],
-            &[Mvs, Zr],
+            &[Mvs, Hr],
             "\u{180E}\u{1841}",
         ),
         (
@@ -509,6 +552,26 @@ fn positioned_written_units_match_cross_unit_equivalences() {
         assert_eq!(norm, expected_norm, "normalize({records:?})");
         assert_eq!(s.shape(&norm).unwrap(), expected_shape);
     }
+
+    // `Hr:isol` is rejected like every other consonant in the HUD inventory (`N`, `M`, `L`, `B`, `G`).
+    assert_eq!(
+        s.canonical_positioned_units(&[rec(Hr, UnitPosition::Isol)])
+            .unwrap_err(),
+        mongol_norm::Error::UnsupportedPositionedUnit {
+            index: 0,
+            unit: Hr,
+            position: UnitPosition::Isol,
+        }
+    );
+    assert_eq!(
+        s.normalize_positioned_written_units(&[rec(Hr, UnitPosition::Isol)])
+            .unwrap_err(),
+        mongol_norm::Error::UnsupportedPositionedUnit {
+            index: 0,
+            unit: Hr,
+            position: UnitPosition::Isol,
+        }
+    );
 }
 
 #[cfg(feature = "font")]

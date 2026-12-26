@@ -25,9 +25,10 @@
 //! Within the bundled table's domain, `shape(x) == shape(y)` implies
 //! `normalize(x) == normalize(y)`, and `shape(normalize(x)) == shape(x)`.
 //!
-//! * [`Shaper::shape`] — text → written-unit sequence (single-pass duplicate expansion `E1–E9`
-//!   followed by control canonicalization: redundant `Zwj`/`Zwnj` removed, consecutive identical
-//!   `Zwj`/`Zwnj`/`Mvs` merged, and every `Nirugu` preserved; see [`Shaper::shape_raw`] and the
+//! * [`Shaper::shape`] — text → written-unit sequence (three-stage pipeline: compound-unit
+//!   expansion `E1–E9`, cross-unit visual equivalence replacement `R1–R4`, and control
+//!   canonicalization: redundant `Zwj`/`Zwnj` removed, consecutive identical `Zwj`/`Zwnj`/`Mvs`
+//!   merged, and every `Nirugu` preserved; see [`Shaper::shape_raw`] and the
 //!   [written-unit reference](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md))
 //! * [`Shaper::shape_detailed`] — per-token breakdown whose `written` units align exactly with
 //!   [`Shaper::shape`], while `position` / `fvs` / `condition` preserve the UTN #57 rule state
@@ -65,6 +66,7 @@ mod generated;
 mod normalize;
 mod redundant_zwj;
 mod redundant_zwnj;
+mod replace;
 mod rules;
 mod shaper;
 mod tables;

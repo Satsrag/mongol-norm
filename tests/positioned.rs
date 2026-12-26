@@ -408,6 +408,7 @@ fn test_every_singleton_init_reads_back_as_init() {
                 WrittenUnit::Cr => &[WrittenUnit::O, WrittenUnit::O],
                 WrittenUnit::B => &[WrittenUnit::U],
                 WrittenUnit::G => &[WrittenUnit::I],
+                WrittenUnit::Zr => &[WrittenUnit::Hr],
                 _ => std::slice::from_ref(&unit),
             };
             assert_eq!(shape, expected, "{unit}: {result:?}");
@@ -418,7 +419,10 @@ fn test_every_singleton_init_reads_back_as_init() {
         }
     }
     joined.sort_by_key(|unit| unit.as_str());
-    assert_eq!(accepted, 28, "the HUD inventory has 28 init units");
+    assert_eq!(
+        accepted, 29,
+        "the HUD inventory has 29 init units (including Hr:init)"
+    );
     assert_eq!(joined, [WrittenUnit::A, WrittenUnit::I, WrittenUnit::O]);
 }
 
@@ -1601,7 +1605,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 WrittenUnit::Zr,
                 WrittenUnit::I,
             ],
-            "\u{180A}\u{200C}\u{1841}\u{1822}",
+            "\u{180A}\u{183E}\u{1822}",
         ),
         (
             &[
@@ -1705,7 +1709,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 WrittenUnit::Zr,
                 WrittenUnit::Nirugu,
             ],
-            "\u{180A}\u{200C}\u{1841}\u{180A}",
+            "\u{180A}\u{183E}\u{180A}",
         ),
         (
             &[
@@ -1870,19 +1874,30 @@ fn test_canonical_positioned_units_public_api() {
         (&[rec(I, UnitPosition::Isol)], &[I]),
         (&[rec(I, UnitPosition::Fina)], &[I]),
         (
+            &[rec(WrittenUnit::Hr, UnitPosition::Init)],
+            &[WrittenUnit::Hr],
+        ),
+        (
+            &[
+                rec(WrittenUnit::Hr, UnitPosition::Init),
+                rec(A, UnitPosition::Fina),
+            ],
+            &[WrittenUnit::Hr, A],
+        ),
+        (
             &[rec(WrittenUnit::Zr, UnitPosition::Init)],
-            &[WrittenUnit::Zr],
+            &[WrittenUnit::Hr],
         ),
         (
             &[
                 rec(WrittenUnit::Zr, UnitPosition::Init),
                 rec(A, UnitPosition::Fina),
             ],
-            &[WrittenUnit::Zr, A],
+            &[WrittenUnit::Hr, A],
         ),
         (
             &[rec(WrittenUnit::Hr, UnitPosition::Medi)],
-            &[WrittenUnit::Zr],
+            &[WrittenUnit::Hr],
         ),
         (
             &[rec(WrittenUnit::Hr, UnitPosition::Fina)],

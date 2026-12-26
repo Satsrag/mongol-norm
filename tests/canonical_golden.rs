@@ -131,8 +131,10 @@ fn no_public_shape_contains_a_duplicate_encoding() {
     for vector in &vectors {
         let shape = vector.index("shape").strings();
         assert!(
-            !shape.iter().any(|unit| unit == "Dd" || unit == "Cr"),
-            "{}: Dd or Cr in the public shape {shape:?}",
+            !shape
+                .iter()
+                .any(|unit| unit == "Dd" || unit == "Cr" || unit == "B2" || unit == "Zr"),
+            "{}: Dd, Cr, B2, or Zr in the public shape {shape:?}",
             vector.index("id").as_str()
         );
     }

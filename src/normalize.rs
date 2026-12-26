@@ -100,6 +100,12 @@ impl NormalizeTable {
             WrittenUnit::Zwnj,
         ]);
         let sorted_vocabulary = sorted_vocabulary(&known_units);
+        let mut positioned_units: HashSet<(WrittenUnit, Position)> =
+            data.positioned_units.iter().copied().collect();
+        // `Hr` unifies `Zr` into a consonant with `(Init, Medi, Fina)` — matching every other
+        // consonant in the HUD inventory (no `Isol`; lone `Hr:init` reads back as `[Hr]` / `"ᡁ"`).
+        // `(Zr, Init)` remains in `data.positioned_units` for backward compatibility.
+        positioned_units.insert((WrittenUnit::Hr, Position::Init));
         NormalizeTable {
             canonical_version: data.canonical_version,
             max_len: data.unit_enc_max_len,
@@ -109,7 +115,7 @@ impl NormalizeTable {
             masculine_cps: data.masc_to_fem.iter().map(|(masc, _)| *masc).collect(),
             known_units,
             sorted_vocabulary,
-            positioned_units: data.positioned_units.iter().copied().collect(),
+            positioned_units,
         }
     }
 
@@ -348,9 +354,10 @@ impl Shaper {
 
     /// Contracted shape used internally by normalization (`contract(&self.shape(text)?)`).
     ///
-    /// Shaping expands all nine visual duplicates (E1–E9); normalization contracts the four
-    /// chain-tail pairs back (C1–C4) before table lookup and round-trip verification so
-    /// `MNG.normalize.json` and canonical Unicode output stay unchanged.
+    /// Shaping runs compound-unit expansion (`E1–E9`), cross-unit visual equivalence replacement
+    /// (`R1–R4`), and control canonicalization; normalization contracts the four chain-tail pairs
+    /// (`C1–C4`) and maps `Hr:isol`/`Hr:init` → `Zr` (`C5`) before table lookup and round-trip
+    /// verification so `MNG.normalize.json` stays unchanged.
     pub(crate) fn norm_shape(&self, text: &str) -> Result<Vec<WrittenUnit>, Error> {
         Ok(contract(&self.shape(text)?))
     }

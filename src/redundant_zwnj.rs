@@ -9,13 +9,13 @@ use crate::normalize::{is_joiner, slot_position};
 use crate::shaper::UnitItem;
 use crate::tables::Position;
 use WrittenUnit::{
-    Aa, Ch, Gx, Hx, Mvs, Rh, Sh, Zr, Zwj, Zwnj, B, C, D, F, G, H, I, K, K2, L, M, N, O, P, R, S, T,
+    Aa, Ch, Gx, Hr, Hx, Mvs, Rh, Sh, Zwj, Zwnj, B, C, D, F, G, H, I, K, K2, L, M, N, O, P, R, S, T,
     U, W, Y, Z,
 };
 
 /// Right neighbor `… Zwnj U X…` → `… U X…` (`U:init` → `U:medi`).
 pub(crate) const INIT_TO_MEDI: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z,
+    B, C, Ch, D, F, G, Gx, Hr, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
 /// Left neighbor `…X U Zwnj …` → `…X U …` (`U:fina` → `U:medi`).
@@ -26,7 +26,7 @@ pub(crate) const ISOL_TO_FINA: &[WrittenUnit] = &[Aa, I, U];
 
 /// Left neighbor `U Zwnj …` with `U` alone on the left → `U …` (`U:isol` → `U:init`).
 pub(crate) const ISOL_TO_INIT: &[WrittenUnit] = &[
-    C, Ch, D, F, Gx, H, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z, Zr,
+    C, Ch, D, F, Gx, H, Hr, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
 /// Remove redundant `Zwnj` units in one left-to-right scan, without revisiting kept breaks.
@@ -188,9 +188,10 @@ mod tests {
             (&[N, Zwnj, P, Zwnj, I], &[N, Zwnj, P, I]),
             (&[Nirugu, Zwnj, Zwj, A], &[Nirugu, Zwj, A]),
             (&[A, Zwj, Zwnj, Nirugu], &[A, Zwj, Nirugu]),
-            (&[Zr, Zwnj, I], &[Zr, I]),
-            (&[A, O, Zwnj, Zr, A], &[A, O, Zwnj, Zr, A]),
-            (&[N, Zwnj, Zr], &[N, Zwnj, Zr]),
+            (&[Hr, Zwnj, I], &[Hr, I]),
+            (&[N, Zwnj, Hr, A], &[N, Hr, A]),
+            (&[N, Zwnj, Hr], &[N, Zwnj, Hr]),
+            (&[A, Hr, Zwnj, A], &[A, Hr, Zwnj, A]),
         ];
         for &(input, expected) in cases {
             let actual = drop_redundant_zwnj(input);
@@ -243,11 +244,16 @@ mod tests {
         use Position::{Fina, Init, Isol, Medi};
         assert!(equivalent(P, Isol, Medi)); // isol -> init -> medi
         assert!(equivalent(B, Init, Medi));
-        assert!(!equivalent(B, Isol, Init)); // B:isol handled in expand (E10)
-        assert!(!equivalent(G, Isol, Init)); // G:isol handled in expand (E11)
-        assert!(equivalent(Zr, Isol, Init));
-        assert!(!equivalent(Zr, Init, Medi)); // Zr:medi handled in expand (E12)
-        assert!(!equivalent(Zr, Isol, Fina)); // Zr:fina handled in expand (E13)
+        assert!(!equivalent(B, Isol, Init)); // B:isol handled in replace (R1)
+        assert!(!equivalent(G, Isol, Init)); // G:isol handled in replace (R2)
+        assert!(equivalent(Hr, Isol, Init)); // short hook: isol ≡ init ≡ medi
+        assert!(equivalent(Hr, Init, Medi));
+        assert!(equivalent(Hr, Isol, Medi));
+        assert!(!equivalent(Hr, Isol, Fina)); // Hr:fina is long curved tail
+        assert!(!equivalent(Hr, Fina, Medi));
+        assert!(!equivalent(WrittenUnit::Zr, Isol, Init)); // Zr eliminated by replace (R3/R4)
+        assert!(!equivalent(WrittenUnit::Zr, Init, Medi));
+        assert!(!equivalent(WrittenUnit::Zr, Isol, Fina));
         assert!(!equivalent(N, Isol, Medi)); // N lacks init -> medi
         assert!(!equivalent(A, Isol, Init));
         assert!(equivalent(A, Isol, Isol));

@@ -18,8 +18,8 @@
 
 use mongol_norm::{Locale, PositionedWrittenUnit, Shaper, UnitPosition, WrittenUnit};
 use WrittenUnit::{
-    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zr, Zwj, Zwnj, A, C, D, F, G, H, I, K, K2, L, M, N, O,
-    P, R, S, T, U, W, Y, Z,
+    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zwj, Zwnj, A, C, D, F, G, H, I, K, K2, L, M, N, O, P,
+    R, S, T, U, W, Y, Z,
 };
 
 fn shaper() -> Shaper {
@@ -218,17 +218,18 @@ fn non_broken_borrowed_consonants_zr_and_cr_keep_no_stray_zwj() {
         );
     }
 
-    // Isolated, initial, and segment-initial short-hook `Zr` stay `Zr` without stray Zwj;
-    // medial `Zr` merges into `Hr` without Zwj; final `Zr` after a letter/Nirugu merges into
+    // All `Zr` forms unify into `Hr` (`isol`/`init`/`medi` = short hook, `fina` = long curved tail):
+    // isolated, initial, and segment-initial short hooks shape to `[Hr]` / `[Hr, A]` without stray
+    // Zwj; medial `Zr` merges into `Hr` without Zwj; final `Zr` after a letter/Nirugu merges into
     // medial-hook `Hr + Zwj` (distinct from long-tailed `Hr:fina`).
     for (input, expected_shape, expect_zwj) in [
-        ("\u{1841}", &[Zr][..], false),
-        ("\u{1841}\u{1820}", &[Zr, A][..], false),
-        ("\u{200D}\u{1841}", &[Zr][..], false),
-        ("\u{200D}\u{1841}\u{200D}", &[Zr][..], false),
-        ("\u{200D}\u{183E}\u{200D}", &[Zr][..], false),
-        ("\u{200D}\u{1841}\u{1820}", &[Zr, A][..], false),
-        ("\u{200D}\u{183E}\u{1820}", &[Zr, A][..], false),
+        ("\u{1841}", &[Hr][..], false),
+        ("\u{1841}\u{1820}", &[Hr, A][..], false),
+        ("\u{200D}\u{1841}", &[Hr][..], false),
+        ("\u{200D}\u{1841}\u{200D}", &[Hr][..], false),
+        ("\u{200D}\u{183E}\u{200D}", &[Hr][..], false),
+        ("\u{200D}\u{1841}\u{1820}", &[Hr, A][..], false),
+        ("\u{200D}\u{183E}\u{1820}", &[Hr, A][..], false),
         ("\u{200D}\u{183E}", &[Zwj, Hr][..], true),
         ("\u{1820}\u{1841}\u{1820}", &[A, A, Hr, A][..], false),
         ("\u{1820}\u{1841}", &[A, A, Hr, Zwj][..], true),
@@ -448,7 +449,7 @@ fn font_shaper_parity_and_visual_form_round_trip_on_hudum_otf() {
         ("\u{182A}", &[(&[U], Position::Isol)]),
         ("\u{182D}\u{180C}", &[(&[I], Position::Isol)]),
         ("\u{182C}\u{180C}", &[(&[I], Position::Isol)]),
-        ("\u{1841}", &[(&[Zr], Position::Init)]),
+        ("\u{1841}", &[(&[WrittenUnit::Zr], Position::Init)]),
         (
             "\u{1820}\u{1841}\u{1820}",
             &[
@@ -466,8 +467,11 @@ fn font_shaper_parity_and_visual_form_round_trip_on_hudum_otf() {
                 (&[Hr], Position::Medi),
             ],
         ),
-        ("\u{200D}\u{1841}", &[(&[Zr], Position::Init)]),
-        ("\u{200D}\u{183E}\u{200D}", &[(&[Zr], Position::Init)]),
+        ("\u{200D}\u{1841}", &[(&[WrittenUnit::Zr], Position::Init)]),
+        (
+            "\u{200D}\u{183E}\u{200D}",
+            &[(&[WrittenUnit::Zr], Position::Init)],
+        ),
         ("\u{200D}\u{183E}", &[(&[Hr], Position::Fina)]),
     ];
 
