@@ -42,11 +42,14 @@ class TestNormalizeWrittenUnitsCli(unittest.TestCase):
             MongolianShaper(locale="MNG").shape(result.stdout.rstrip("\n")),
             ["A", "A", "Zwj"],
         )
-        # A redundant joiner in the request is folded away: a lone `B` is the same shape
-        # joined onward or not, so `BZwj` encodes as bare `b`.
+        # A redundant joiner in the request is folded away: lone `BZwj` unifies to `U`
+        # (`u+FVS1`), while lone `PZwj` encodes as bare `p`.
         result = run_cli("normalize-written-units", "BZwj")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "\u182A\n")
+        self.assertEqual(result.stdout, "\u1824\u180B\n")
+        result = run_cli("normalize-written-units", "PZwj")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "\u182B\n")
 
     def test_compact_units_are_segmented_before_shape_validation(self):
         result = run_cli("normalize-written-units", "AAaBZwj")
@@ -357,10 +360,29 @@ class TestCanonicalUnitsApi(unittest.TestCase):
             (["Zwj", "B2"], ["O", "Aa"]),
             (["L", "I", "Zwj", "Aa"], ["L", "I", "Aa"]),
             (["B", "Zwj", "Aa"], ["B", "A", "Aa"]),
-            (["B", "Zwnj", "Aa"], ["B", "Zwnj", "Aa"]),
+            (["B", "Zwnj", "Aa"], ["U", "Zwnj", "Aa"]),
+            (["G", "Zwnj", "Aa"], ["I", "Zwnj", "Aa"]),
             (["A", "B", "Zwj", "Zwnj", "Aa"], ["A", "B", "Zwj", "Zwnj", "Aa"]),
-            (["B", "Zwnj", "Zwj", "Aa"], ["B", "Zwnj", "Aa"]),
-            (["N", "Zwnj", "B", "Zwnj", "I"], ["N", "B", "I"]),
+            (["B", "Zwnj", "Zwj", "Aa"], ["U", "Zwnj", "Aa"]),
+            (["N", "Zwnj", "B", "Zwnj", "I"], ["N", "U", "Zwnj", "I"]),
+            (["N", "Zwnj", "P", "Zwnj", "I"], ["N", "P", "I"]),
+            (["B"], ["U"]),
+            (["B", "Zwj"], ["U"]),
+            (["Zwj", "B", "Zwj"], ["U"]),
+            (["Zwj", "B"], ["Zwj", "B"]),
+            (["G"], ["I"]),
+            (["G", "Zwj"], ["I"]),
+            (["Zwj", "G", "Zwj"], ["I"]),
+            (["Zr"], ["Hr"]),
+            (["Zr", "Zwj"], ["Hr"]),
+            (["A", "Zr", "A"], ["A", "Hr", "A"]),
+            (["A", "Zr"], ["A", "Hr", "Zwj"]),
+            (["Zwj", "Zr"], ["Hr"]),
+            (["Zwj", "Zr", "Zwj"], ["Hr"]),
+            (["Zwj", "Hr", "Zwj"], ["Hr"]),
+            (["Zwj", "Hr", "A"], ["Hr", "A"]),
+            (["Zwj", "Zr", "A"], ["Hr", "A"]),
+            (["Zwj", "Hr"], ["Zwj", "Hr"]),
             (["Mvs", "Zwnj", "Mvs"], ["Mvs"]),
         ]
         for raw, expected in cases:

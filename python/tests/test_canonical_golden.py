@@ -77,16 +77,16 @@ class TestMNGCanonicalGolden(unittest.TestCase):
         # 1993 raw groups minus four duplicate pairs (including Cr -> O O) and two redundant-ZWJ
         # pairs (A A R A Zwj O A / A A R A O A, Zwj O A / O A), /5 merges the repeated-MVS
         # S A R Mvs Mvs Mvs Aa group with S A R Mvs Aa (1986), and /7 separates borrowed-form
-        # isolated n+fvs1 (A+Zwj) from A:isol (A+Aa) and isolated j/y+fvs1 (I+Zwj) from I:isol (I)
-        # (1988). H A D A Aa and H A D Aa remain distinct: D is not a bowed written unit, so
-        # deleting A would lose a tooth.
-        self.assertEqual(len(self.vectors), 1988)
+        # isolated n+fvs1 (A+Zwj) and isolated j/y+fvs1 (I+Zwj) (+2) while merging B:isol -> U,
+        # G:isol -> I, and Nirugu+Zr -> Nirugu+Hr+Zwj (-3), leaving 1985 groups. H A D A Aa and
+        # H A D Aa remain distinct: D is not a bowed written unit, so deleting A would lose a tooth.
+        self.assertEqual(len(self.vectors), 1985)
         self.assertEqual(
             [vector["id"] for vector in self.vectors],
-            ["shape-{:04d}".format(index) for index in range(1, 1989)],
+            ["shape-{:04d}".format(index) for index in range(1, 1986)],
         )
         self.assertEqual(len({tuple(vector["shape"])
-                              for vector in self.vectors}), 1988)
+                              for vector in self.vectors}), 1985)
 
     def test_canonical_codepoints_are_frozen(self):
         for vector in self.vectors:

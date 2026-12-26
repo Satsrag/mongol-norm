@@ -135,11 +135,14 @@ class TestWordEdges(_Base):
             with self.subTest(letter=letter):
                 self.assert_same_word(letter + ZWJ, letter)
                 self.assertNotIn('Zwj', self.s.shape(letter + ZWJ))
-        self.assertEqual(self.s.normalize(B + ZWJ), B)
+        self.assertEqual(self.s.normalize(B + ZWJ), '\u1824\u180B')
+        self.assertEqual(self.s.normalize(L + ZWJ), L)
 
     def test_both_edges_resolve_to_a_fixed_point(self):
         self.assert_same_word(ZWJ + B + ZWJ, B)
-        self.assertEqual(self.s.shape(ZWJ + B + ZWJ), ['B'])
+        self.assertEqual(self.s.shape(ZWJ + B + ZWJ), ['U'])
+        self.assert_same_word(ZWJ + '\u182B' + ZWJ, '\u182B')
+        self.assertEqual(self.s.shape(ZWJ + '\u182B' + ZWJ), ['P'])
         self.assertEqual(self.s.shape(ZWJ + A + ZWJ), ['Zwj', 'A', 'Zwj'])
 
 
@@ -148,8 +151,10 @@ class TestWrittenUnitApis(_Base):
         cases = [
             (['L', 'I', 'Zwj', 'Aa'], ['L', 'I', 'Aa']),
             (['Zwj', 'B', 'Aa'], ['B', 'A', 'Aa']),
-            (['B', 'Zwj'], ['B']),
-            (['Zwj', 'B', 'Zwj'], ['B']),
+            (['B', 'Zwj'], ['U']),
+            (['Zwj', 'B', 'Zwj'], ['U']),
+            (['P', 'Zwj'], ['P']),
+            (['Zwj', 'P', 'Zwj'], ['P']),
             (['Nirugu', 'Zwj', 'L', 'A'], ['Nirugu', 'L', 'A']),
             (['Zwj', 'Zwj', 'N', 'A'], ['Zwj', 'N', 'A']),
         ]

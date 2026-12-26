@@ -55,9 +55,9 @@ shaper.normalize_written_units(["S", "A", "I", "I", "N", "Mvs", "Aa"])
 
 The input must be an ordered `Sequence[str]` using the same unit vocabulary
 returned by `shape()` — see [`written-units.md`](written-units.md) for the complete catalog of all
-42 `WrittenUnit` variants (39 reachable in `shape()` and 3 expanded away). Every written-unit name is PascalCase; structural controls
-are `Mvs`, `Nirugu`, `Zwj`, and `Zwnj`. Canonicalization runs single-pass duplicate expansion
-(`E1–E9`), then merges consecutive identical ZWJ/ZWNJ/MVS runs and removes redundant ZWJ/ZWNJ
+42 `WrittenUnit` variants (38 reachable in `shape()` and 4 rewritten away). Every written-unit name is PascalCase; structural controls
+are `Mvs`, `Nirugu`, `Zwj`, and `Zwnj`. Canonicalization runs compound-unit expansion (`E1–E9`),
+cross-unit visual equivalence replacement (`R1–R4`), then merges consecutive identical ZWJ/ZWNJ/MVS runs and removes redundant ZWJ/ZWNJ
 controls (preserving tooth-preventing `Zwnj` before `<bowed>+Aa:fina`).
 Every surviving `Zwnj` is encoded as U+200C. Split the canonical request at its remaining
 `Zwnj` units and encode each segment independently. Each
@@ -285,7 +285,7 @@ post_bowed            — vowel after a bowed consonant (G, B, K, P, F)
 This document is **data only**. For the algorithm, see:
 
 - **Spec:** [UTN #57 v4, section 3 ("Shaping")](https://www.unicode.org/notes/tn57/tn57-4.html) — the 5-step Mongolian-specific shaping phase.
-- **Reference implementation:** [`src/`](../src/) — dependency-free Rust: `token.rs` (tokenization, structural positions), `rules.rs` (the five phases, one function per rule), `duplicates.rs` (single-pass duplicate expansion `E1–E9` and normalization tail contraction `C1–C4`), `controls.rs` / `redundant_zwj.rs` / `redundant_zwnj.rs` (control canonicalization), `shaper.rs` (variant resolution; `shape` / `same_shape` / `shape_detailed` / `canonical_units` / `trace`), `normalize.rs` (the normalize algorithm), `written_units.rs` (the written-unit and positioned-written-unit APIs). The Python package calls exactly this code through the binding crate in `python/`.
+- **Reference implementation:** [`src/`](../src/) — dependency-free Rust: `token.rs` (tokenization, structural positions), `rules.rs` (the five phases, one function per rule), `duplicates.rs` (compound-unit expansion `E1–E9` and normalization contraction `C1–C5`), `replace.rs` (cross-unit visual equivalence replacement `R1–R4`), `controls.rs` / `redundant_zwj.rs` / `redundant_zwnj.rs` (control canonicalization), `shaper.rs` (variant resolution; `shape` / `same_shape` / `shape_detailed` / `canonical_units` / `trace`), `normalize.rs` (the normalize algorithm), `written_units.rs` (the written-unit and positioned-written-unit APIs). The Python package calls exactly this code through the binding crate in `python/`.
 
 The 5 steps summarized:
 
@@ -369,7 +369,10 @@ tbl = load_normalize_table("MNG")   # -> dict
 Build a `(pos, tuple(unit.split("+"))) → (cp, fvs)` index, then per word:
 
 1. `shape()` the whole word to obtain its target written units (needs the shape rules; see [`written-units.md`](written-units.md) for the exact reachable output vocabulary). Structural characters — MVS, nirugu, ZWJ, ZWNJ — appear in the shape as PascalCase `Mvs`/`Nirugu`/`Zwj`/`Zwnj` tokens. Context rules may look through ZWNJ while resolving this target. The shape-to-Unicode encoder works from these resolved units, not from independently reshaped pieces of the original text. Structural tokens divide letter chains; a letter directly next to a joiner (`Nirugu`/`Zwj`) looks its unit up at the shifted position (e.g. a lone unit between two nirugus is `medi`, not `isol`). `Zwnj` never pads joining positions.
-1a. **Single-pass expansion (`expand`, E1–E9) and control canonicalization.** For a port starting from raw resolved written units, first expand all nine visual duplicate classes in one left-to-right pass over each chain (chain positions padded by adjacent `Nirugu`/`Zwj`):
+1a. **Four-step canonicalization (`expand` E1–E9 → `drop_redundant_zwj` → `replace` R1–R4 → `canonical_controls`).** For a port starting from raw resolved written units:
+   1. Apply the nine pure 1→2 compound-unit expansion rules (`E1–E9`) in one left-to-right pass over each chain (chain positions padded by adjacent `Nirugu`/`Zwj`).
+   2. Run `drop_redundant_zwj` (`src/redundant_zwj.rs`: deduplicate consecutive `Zwj` and drop redundant `Zwj` controls to fixed point, with no `Zwnj` dropping or `Mvs`/`Zwnj` merging; `INIT_TO_ISOL` includes `B` and `G`, so lone `[B, Zwj]` / `[Zwj, B, Zwj]` → `[B]` and `[G, Zwj]` / `[Zwj, G, Zwj]` → `[G]`).
+   3. Apply the four pure single-position cross-unit replacement rules (`R1–R4`) by matching `(unit, chain_position)` directly with zero `Zwj` deletion:
 
    | Rule | unit / pattern | position | replace with |
    |---|---|---|---|
@@ -381,21 +384,26 @@ Build a `(pos, tuple(unit.split("+"))) → (cp, fvs)` index, then per word:
    | E7 | `B2` | all positions (including lone `Zwj+B2`) | `O Aa` |
    | E8 | `<bowed> [Zwj*] Aa` | chain-final `Aa` (`pad_right == 0`), preceded by `<bowed> ∈ {B, P, F, G, Gx, K, K2}` in the same chain or across `Zwj+` only (never across `Nirugu`/`Mvs`/`Zwnj`) | `A Aa` |
    | E9 | `A` | standalone `isol` (`pad_left == 0 && pad_right == 0`) | `A Aa` |
+   | R1 | `B` | `isol` (after Step 2 collapses lone `[B, Zwj+]` / `[Zwj+, B, Zwj+]` → `B:isol`; keeps `[Zwj+ B]`) | `U` |
+   | R2 | `G` | `isol` (after Step 2 collapses lone `[G, Zwj+]` / `[Zwj+, G, Zwj+]` → `G:isol`; `[Zwj+ G]` handled by E6) | `I` |
+   | R3 | `Zr` | `isol`, `init`, `medi` | `Hr` |
+   | R4 | `Zr` | `fina` | `Hr Zwj` |
 
-   Then repeatedly merge consecutive identical `Zwj`/`Zwnj`/`Mvs` units, run the complete existing ZWJ filter, and scan ZWNJs once from left to right. Stop after an unchanged complete round. Before checking the four reviewed ZWNJ positional tables, apply the **Z-Keep tooth-forming ligature guard**: keep a `Zwnj` whenever skipping `Zwj*` left finds `<bowed>` and skipping `Zwj*` right finds a chain-final `Aa` (followed by end-of-sequence, `Mvs`, or `Zwnj`). Otherwise remove a ZWNJ only when every affected letter's position is unchanged or covered by its reviewed positional equivalence. Preserve a whole-sequence `[Zwj]` or `[Zwnj]`, and preserve Nirugu count and order. See [control post-processing](internals.md#control-character-post-processing).
+   4. Run full `canonical_controls`: repeatedly merge consecutive identical `Zwj`/`Zwnj`/`Mvs` units, run the complete ZWJ filter, and scan ZWNJs once from left to right. Stop after an unchanged complete round. Before checking the four reviewed ZWNJ positional tables (note: `ISOL_TO_INIT` intentionally omits `B` and `G` because Step 3 has already rewritten `B:isol`/`G:isol` to `U`/`I`), apply the **Z-Keep tooth-forming ligature guard**: keep a `Zwnj` whenever skipping `Zwj*` left finds `<bowed>` and skipping `Zwj*` right finds a chain-final `Aa` (followed by end-of-sequence, `Mvs`, or `Zwnj`). Otherwise remove a ZWNJ only when every affected letter's position is unchanged or covered by its reviewed positional equivalence. Preserve a whole-sequence `[Zwj]` or `[Zwnj]`, and preserve Nirugu count and order. See [control post-processing](internals.md#control-character-post-processing).
 
-1b. **Contract chain-tail pairs before table lookup (`contract`, C1–C4).** Normalization contracts the four chain-final expansions back to the compact unit keys in `MNG.normalize.json` (inspecting the final adjacent pair of each chain **once**, with `pad_right == 0`; here *merged position* is the position the merged unit takes in the shortened chain):
+1b. **Contract before table lookup (`contract`, C1–C5).** Normalization contracts the four chain-final expansions back to the compact unit keys in `MNG.normalize.json` (inspecting the final adjacent pair of each chain **once**, with `pad_right == 0`; here *merged position* is the position the merged unit takes in the shortened chain) and maps `Hr:isol`/`Hr:init` → `Zr`:
 
-   | Rule | pair | merged position | replace with |
+   | Rule | source | position | replace with |
    |---|---|---|---|
    | C1 | `A Aa` | `isol` | `A` |
    | C2 | `A Aa`, immediately preceded by a bowed written unit in the same chain | `fina` | `Aa` |
    | C3 | `O Aa` (any chain tail, `pad_right == 0`) | `fina` | `B2` (or `Zwj B2` when standalone: `chain.len() == 2 && pad_left == 0`) |
    | C4 | `I Aa` (any chain tail, `pad_right == 0`) | `fina` | `G` (or `Zwj G` when standalone: `chain.len() == 2 && pad_left == 0`) |
+   | C5 | `Hr` | `isol`, `init` (`pad_left == 0`) | `Zr` |
 
-   The complete Hudum bowed written unit set is `B P F G Gx K K2`, from the [Hudum ligated variants](https://mongfontbuilder.pages.dev/hudum/) and [upstream required ligatures](https://github.com/Kushim-Jiang/mongfontbuilder/blob/7d5fc1cdaf8210f675c16699a8eaeb71aa1e80ca/data/ligatures.ts), also reflected in `src/rules.rs`'s post-bowed classes. `Aa:fina` has a tooth immediately after a bowed written unit (or across `Zwj+`), and no tooth otherwise. Thus `B Aa ↔ B A Aa` and `B Zwj Aa → B A Aa`, while `N A Aa`, `A A Aa`, `B A A Aa`, and `B Zwnj Aa` remain intact. Joiner padding supplies position, not a bowed written unit; never let E8 cross `Nirugu`, `Mvs`, or `Zwnj`, and never let C2 cross structural tokens.
+   The complete Hudum bowed written unit set is `B P F G Gx K K2`, from the [Hudum ligated variants](https://mongfontbuilder.pages.dev/hudum/) and [upstream required ligatures](https://github.com/Kushim-Jiang/mongfontbuilder/blob/7d5fc1cdaf8210f675c16699a8eaeb71aa1e80ca/data/ligatures.ts), also reflected in `src/rules.rs`'s post-bowed classes. `Aa:fina` has a tooth immediately after a bowed written unit (or across `Zwj+`), and no tooth otherwise. Thus `B Aa ↔ B A Aa` and `B Zwj Aa → B A Aa`, while `N A Aa`, `A A Aa`, `B A A Aa`, and `P Zwnj Aa` remain intact (and lone `B Zwnj Aa` unifies to `U Zwnj Aa` via R1). Joiner padding supplies position, not a bowed written unit; never let E8 cross `Nirugu`, `Mvs`, or `Zwnj`, and never let C2 cross structural tokens.
 
-   Initial/final `H`/`Hx`, non-final `G`, and `A` with an adjacent joiner are unchanged; lone `Zwj+G` expands to `Zwj+I+Aa` and drops `Zwj` to `I Aa`, and lone `Zwj+B2` expands to `Zwj+O+Aa` and drops `Zwj` to `O Aa`. The single-pass pipeline `canonical_units(u) = canonical_controls(expand(u))` satisfies strict idempotence, control completeness, expansion completeness, and contraction round-trip (`canonical_units(contract(s)) == s`) with no outer loop. In particular `Dd Aa → O A Aa` cannot trigger E8 or C2 because `O` is not a bowed written unit. See the exhaustive regressions in [`src/duplicates.rs`](../src/duplicates.rs).
+   Initial/final `H`/`Hx`, non-final `G`, and `A` with an adjacent joiner are unchanged; lone `Zwj+G` expands to `Zwj+I+Aa` and drops `Zwj` to `I Aa`, and lone `Zwj+B2` expands to `Zwj+O+Aa` and drops `Zwj` to `O Aa`. The single-pass four-step pipeline `canonical_units(u) = canonical_controls(replace(drop_redundant_zwj(expand(u))))` satisfies strict idempotence, control completeness, expansion+replacement completeness, and contraction round-trip (`canonical_units(contract(s)) == s`) with no outer loop. In particular `Dd Aa → O A Aa` cannot trigger E8 or C2 because `O` is not a bowed written unit. See the exhaustive regressions in [`src/duplicates.rs`](../src/duplicates.rs).
 
    UTN #57 and GB/T 25914-2023 keep all nine as distinct units — their EAC vectors spell ᠠᠷᠭᠠᠯ `A A R Hx A L` — so a *shaping* conformance test must compare against the pre-unification sequence (mongol-norm exposes it as the non-public `Shaper::shape_raw`). Reference: [`src/duplicates.rs`](../src/duplicates.rs) (shaping calls `expand`; normalization calls `contract`).
 2. Split the canonical target at the remaining `Zwnj` units, retaining empty segments for a singleton `[Zwnj]`. Encode each segment independently, without passing context across ZWNJ. Within a segment, retain the existing MVS suffix and chachlag rules and split at the remaining structural tokens. For each letter chain, left-to-right, pick at each position the single unit if the table has it, else the longest multi-unit entry present; emit `cp` (+ `fvs` when non-null).

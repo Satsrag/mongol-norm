@@ -1,7 +1,8 @@
-//! Canonical control policy: after single-pass duplicate expansion (`expand`, E1–E9), merge
-//! identical runs, apply the complete ZWJ filter, then scan ZWNJ once. Repeat complete rounds
-//! until unchanged. This is a pure written-unit transform, shared by both shaping backends and
-//! all encoders.
+//! Canonical control policy: after compound-unit expansion (`expand`, E1–E9), pre-replacement
+//! ZWJ stripping ([`crate::redundant_zwj::drop_redundant_zwj`]), and pure single-position
+//! cross-unit visual equivalence replacement (`replace`, R1–R4), merge identical runs, apply the
+//! complete ZWJ filter, then scan ZWNJ once. Repeat complete rounds until unchanged. This is a
+//! pure control-only written-unit transform, shared by both shaping backends and all encoders.
 
 use crate::generated::enums::WrittenUnit;
 use crate::redundant_zwj::drop_redundant_zwj_items;
@@ -33,11 +34,11 @@ pub(crate) fn canonical_controls_items<T: UnitItem>(input: &[T]) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use WrittenUnit::{Aa, Nirugu, A, B, I, N, O};
+    use WrittenUnit::{Aa, Nirugu, A, B, I, N, O, P};
 
     #[test]
     fn complete_rounds_revisit_kept_breaks_and_new_runs() {
-        assert_eq!(canonical_controls(&[N, Zwnj, B, Zwnj, I]), [N, B, I]);
+        assert_eq!(canonical_controls(&[N, Zwnj, P, Zwnj, I]), [N, P, I]);
         assert_eq!(canonical_controls(&[Mvs, Zwnj, Mvs]), [Mvs]);
         assert_eq!(canonical_controls(&[Zwj, Zwnj, Zwj]), [Zwnj]);
         assert_eq!(

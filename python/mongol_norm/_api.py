@@ -192,18 +192,20 @@ class MongolianShaper:
         将有序书写单元序列规整为规范 shape。
 
         Applies the exact post-processing shared by :meth:`shape`, :meth:`trace`
-        and :meth:`canonical_positioned_units`: a single pre-control expansion
-        pass (``E1–E9``: ``Dd``, ``Cr``, medial ``H``, medial ``Hx``, final ``G``,
+        and :meth:`canonical_positioned_units`: compound-unit expansion
+        (``E1–E9``: ``Dd``, ``Cr``, medial ``H``, medial ``Hx``, final ``G``,
         all-position ``B2``, ``<bowed> [Zwj*] Aa:fina`` and standalone ``A:isol``),
-        followed by merging consecutive identical ``Zwj`` / ``Zwnj`` / ``Mvs``
-        runs and dropping redundant ``Zwj`` and ``Zwnj`` controls until stable
-        (with the Z-Keep guard for ``<bowed>+Zwnj+Aa``). Idempotent, never merges
-        units; ``[]`` returns ``[]``.
+        cross-unit visual equivalence replacement (``R1–R4``: lone ``B → U``,
+        lone ``G → I``, ``Zr:isol/init/medi → Hr``, ``Zr:fina → Hr+Zwj``), and
+        pure control canonicalization (merging consecutive identical ``Zwj`` /
+        ``Zwnj`` / ``Mvs`` runs and dropping redundant ``Zwj`` and ``Zwnj``
+        controls until stable, with the Z-Keep guard for ``<bowed>+Zwnj+Aa``).
+        Idempotent; ``[]`` returns ``[]``.
         执行与 :meth:`shape`、:meth:`trace` 及 :meth:`canonical_positioned_units`
-        完全一致的后处理：先一次性展开全部 9 条同形规则（``Dd``、``Cr``、词中 ``H``、
-        词中 ``Hx``、词尾 ``G``、全位置 ``B2``、``<bowed> [Zwj*] Aa:fina``、独立 ``A``），
-        再归并连续同类控制符并循环剔除冗余 ``Zwj`` / ``Zwnj`` 直至稳定（含弓形造齿连字
-        Z-Keep 守卫）。幂等、零合并；空序列返回 ``[]``。
+        完全一致的三阶段后处理：先执行同形展开（``E1–E9``），再执行跨单元视觉等价替换
+        （``R1–R4``：孤立 ``B → U``、孤立 ``G → I``、全位置 ``Zr → Hr`` / ``Hr+Zwj``），
+        最后归并连续同类控制符并循环剔除冗余 ``Zwj`` / ``Zwnj`` 直至稳定（含弓形造齿连字
+        Z-Keep 守卫）。幂等；空序列返回 ``[]``。
 
         Raises:
             TypeError: ``written_units`` is not an ordered string sequence.
@@ -244,16 +246,17 @@ class MongolianShaper:
           input/variant-selection state before duplicate expansion and control
           canonicalization.
         - ``written`` holds the final canonical written units attributed to that
-          token after single-pass ``expand`` (E1–E9) and ``canonical_controls``:
+          token after ``expand`` (E1–E9), ``replace`` (R1–R4), and
+          ``canonical_controls``:
           kept structural controls carry ``["Mvs"]`` / ``["Nirugu"]`` /
           ``["Zwj"]`` / ``["Zwnj"]``, merged duplicates (after the first) and
           dropped redundant controls carry ``[]`` (``Nirugu`` never merges), and
-          expanded units stay on their originating token. Concatenating ``written``
-          across all returned tokens always equals :meth:`shape`.
+          expanded/replaced units stay on their originating token. Concatenating
+          ``written`` across all returned tokens always equals :meth:`shape`.
 
         ``position``、``fvs`` 与 ``condition`` 记录 UTN #57 规则管线的输入与变体命中状态；
-        ``written`` 为经过单趟 ``expand``（E1–E9）与 ``canonical_controls`` 后的最终书写
-        单元，拼接所有 token 的 ``written`` 与 :meth:`shape` 100% 一致。
+        ``written`` 为经过 ``expand``（E1–E9）、``replace``（R1–R4）与 ``canonical_controls``
+        后的最终书写单元，拼接所有 token 的 ``written`` 与 :meth:`shape` 100% 一致。
 
         Raises ValueError on non-Mongolian input. For pre-expansion,
         pre-control-canonicalization per-token units matching :meth:`_shape_raw`,
@@ -378,17 +381,17 @@ class MongolianShaper:
         以保持后缀稳定）。除此以外，
         只有请求含 ``Zwj`` 时才输出 ZWJ；空序列返回空字符串。
 
-        The request goes through the same single-pass duplicate expansion (``E1–E9``)
-        and stable control-canonicalization loop as :meth:`shape`, then contracts the
-        four chain-tail pairs (``C1–C4``) before table lookup, so
+        The request goes through the same three-stage canonicalization pipeline
+        (``expand`` ``E1–E9`` → ``replace`` ``R1–R4`` → ``canonical_controls``) as
+        :meth:`shape`, then contracts before table lookup (``C1–C5``), so
         ``["L", "I", "Zwj", "Aa"]`` is encoded as ``ᠯᠭ᠌`` (``[l, g, fvs2]``) —
         exactly like the text ᠯᠢ‍ᠡ᠋ (``[l, i, zwj, e, fvs1]``) — and a ``Zwj`` that
         changes no glyph is not emitted. The result is accepted only when it reshapes to
         that folded sequence. An unknown/malformed unit or an unencodable sequence
         raises instead of guessing or returning a partial result.
-        请求先经过与 :meth:`shape` 相同的单趟同形展开（``E1–E9``）与控制符规范化循环，再在查表前收缩
-        4 条链尾对（``C1–C4``，如 ``L I Zwj Aa`` 编码为 ``ᠯᠭ᠌`` ``[l, g, fvs2]``），不改变字形的
-        ``Zwj`` 不会输出。仅当
+        请求先经过与 :meth:`shape` 相同的三阶段规整（``expand`` ``E1–E9`` → ``replace``
+        ``R1–R4`` → ``canonical_controls``），再在查表前收缩（``C1–C5``，如 ``L I Zwj Aa``
+        编码为 ``ᠯᠭ᠌`` ``[l, g, fvs2]``），不改变字形的 ``Zwj`` 不会输出。仅当
         输出重新 shape 后与规整后的序列完全一致时才接受。未知/非法 unit 或无法编码的序列
         会抛出异常，不猜测，也不返回部分结果。
 
@@ -480,7 +483,7 @@ class MongolianShaper:
         *positioned_units* 并补全隐式 ``Mvs``（``Aa:isol`` 前）、``Zwnj``
         （子链及非连写 ``Nirugu`` 边界）与 ``Zwj``（不完整 ``medi``/``fina``
         边界及独立 ``A:init``/``I:init``/``O:init``），再经 :meth:`canonical_units`
-        执行单趟同形展开（E1–E9）与控制符规整；不查表编码为 Unicode 字符串，也不做重新
+        执行同形展开（E1–E9）、跨单元视觉等价替换（R1–R4）与控制符规整；不查表编码为 Unicode 字符串，也不做重新
         :meth:`shape` 往返。空序列返回 ``[]``。
 
         This word-level API accepts at most 1024 records.

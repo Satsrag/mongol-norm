@@ -451,9 +451,9 @@ fn test_context_stays_in_the_mvs_segment() {
         &mgl("a mvs nirugu i a"),
         &["A", "A", "Mvs", "Nirugu", "I", "A"],
     );
-    // III.5: the bowed consonant is across the MVS.
-    assert_shape(&mgl("b mvs nirugu o"), &["B", "Mvs", "Nirugu", "U"]);
-    assert_shape(&mgl("b mvs zwj a"), &["B", "Mvs", "Zwj", "A"]);
+    // III.5: the bowed consonant is across the MVS (and isolated B unifies into U).
+    assert_shape(&mgl("b mvs nirugu o"), &["U", "Mvs", "Nirugu", "U"]);
+    assert_shape(&mgl("b mvs zwj a"), &["U", "Mvs", "Zwj", "A"]);
     // A second MVS: the a does not follow the consonant's MVS directly (III.2c, III.2f).
     assert_shape_raw(&mgl("a j mvs mvs a"), &["A", "A", "J", "Mvs", "Mvs", "Aa"]);
     assert_shape(&mgl("a j mvs mvs a"), &["A", "A", "J", "Mvs", "Aa"]);

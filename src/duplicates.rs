@@ -1,33 +1,37 @@
-//! Duplicate encodings: written units that render as exactly the same ink as a sequence of other
-//! units.
+//! Duplicate written-unit expansion (`expand`, E1–E9) and normalization contraction
+//! (`contract`, C1–C5).
 //!
-//! UTN #57 / GB/T 25914-2023 keep all nine as distinct written units — its EAC conformance
-//! vectors spell ᠠᠷᠭᠠᠯ as `A A R Hx A L` — but in the reference font (Noto Sans Mongolian 3.002,
-//! the UTN #57 reference build) each pair is the same ink. Left in, they break this crate's one
+//! UTN #57 / GB/T 25914-2023 keep these as distinct written units — its EAC conformance
+//! vectors spell ᠠᠷᠭᠠᠯ as `A A R Hx A L` — but in the reference font (Noto Sans Mongolian 3.002 /
+//! mongfontbuilder `hudum.otf`) each pair is the same ink. Left in, they break this crate's one
 //! promise: ᠠᠷᠠᠳ and ᠠᠷᠠᠤᠠ are the same visible word yet shaped to `A A R A Dd` and `A A R A O A`,
 //! so `same_shape` said `false` and `normalize` gave two canonical texts for one word.
 //!
-//! Shaping and normalization share the same rule definitions here, while keeping their call sites
-//! strictly separated:
+//! Shaping and normalization keep their passes strictly separated:
 //!
 //! ```text
-//! Shaping (src/shaper.rs):        raw ─► expand (E1–E9) ─► canonical_controls
-//! Normalization (src/normalize.rs): shape ─► contract (C1–C4) ─► encode & verify (MNG.normalize.json)
+//! Shaping (src/shaper.rs):
+//!     raw ─► 1. expand (E1–E9, src/duplicates.rs)
+//!         ─► 2. drop_redundant_zwj (src/redundant_zwj.rs)
+//!         ─► 3. replace (R1–R4, src/replace.rs)
+//!         ─► 4. canonical_controls (src/controls.rs)
+//! Normalization (src/normalize.rs):
+//!     shape ─► contract (C1–C5, src/duplicates.rs) ─► encode & verify (MNG.normalize.json)
 //! ```
 //!
 //! So the public [`Shaper::shape`](crate::Shaper::shape) — and everything built on it:
 //! `same_shape`, `shape_detailed`, `canonical_units`, `canonical_positioned_units`, `trace.shape`,
-//! `FontShaper::shape` — sees the expansion-only sequence and never merges two letters. The
-//! engine's own pre-expansion output, which is what the standard's vectors describe, remains
-//! available as [`Shaper::shape_raw`](crate::Shaper::shape_raw) (and per token as
+//! `FontShaper::shape` — sees the expanded / visually unified sequence and never merges two
+//! letters. The engine's own pre-expansion output, which is what the standard's vectors describe,
+//! remains available as [`Shaper::shape_raw`](crate::Shaper::shape_raw) (and per token as
 //! [`Shaper::shape_detailed_raw`](crate::Shaper::shape_detailed_raw)).
 //!
-//! # Shaping: single-pass pre-control expansion (`expand`, E1–E9)
+//! # Shaping Stage 1: pure compound-unit expansion (`expand`, E1–E9)
 //!
-//! All nine duplicate rules unify in `shape` in one forward pass before
-//! [`crate::controls::canonical_controls`], strictly in the 1 → 2 expansion direction:
+//! All nine duplicate encodings expand 1→2 in one forward pass before [`crate::replace::replace`]
+//! (R1–R4) and [`crate::controls::canonical_controls`]:
 //!
-//! | Rule | Duplicate | Expands to | Condition | Witness |
+//! | Rule | Source | Rewrites to | Condition | Witness |
 //! |---|---|---|---|---|
 //! | E1 | `Dd:medi` | `O A` | Always (`Dd` only occurs at `medi` / `fina`) | ᠣᠳᠪᠣ / ᠠ᠋ᠣᠣᠠᠪᠣ᠋ |
 //! | E2 | `Dd:fina` | `O A` | Always | ᠠᠷᠠᠳ / ᠠᠷᠠᠤᠠ |
@@ -39,32 +43,36 @@
 //! | E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final (`pad_right == 0`), immediately preceded by `<bowed>` in the same chain or across `Zwj+` (never crossing `Nirugu`/`Mvs`/`Zwnj`) | ᠪᠠ / ᠪᠠᠠ᠋ / ᠪ‍ᠠ᠋ |
 //! | E9 | `A:isol`  | `A Aa` | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | ᠡ / ᠡᠠ᠋ |
 //!
-//! Running all nine rules in a single pass *before* `canonical_controls` automatically lets the
-//! existing ZWJ/ZWNJ rules handle expanded forms uniformly (for example `Zwj G → Zwj I Aa → I Aa`
-//! and `Zwj B2 → Zwj O Aa → O Aa`), while [`crate::redundant_zwnj`]'s Z-Keep guard retains any
-//! `Zwnj` between `<bowed>` and a chain-final `Aa` (even across `Zwj*`) so `canonical_controls`
-//! never manufactures a new `<bowed> Aa:fina` ligature — keeping the two-stage pipeline strictly
-//! idempotent in one pass with no outer fixpoint loop and all 8 ZWJ/ZWNJ tables untouched.
+//! Running `expand` (E1–E9), then `drop_redundant_zwj`, then pure single-position `replace`
+//! (R1–R4), then `canonical_controls` automatically lets the pure control tables handle expanded
+//! and replaced forms uniformly (for example `Zwj G → Zwj I Aa → I Aa`,
+//! `Zwj B2 → Zwj O Aa → O Aa`, `B Zwj → B → U`, `Zwj Zr → Zwj Hr Zwj → Hr`, and
+//! `Nirugu Zwnj B → Nirugu Zwnj U → Nirugu U`), while [`crate::redundant_zwnj`]'s Z-Keep guard
+//! retains any `Zwnj` between `<bowed>` and a chain-final `Aa` (even across `Zwj*`) — keeping the
+//! four-step pipeline strictly idempotent in one pass with no outer fixpoint loop.
 //!
-//! # Normalization: chain-tail contraction (`contract`, C1–C4)
+//! # Normalization: contraction before table lookup (`contract`, C1–C5)
 //!
 //! Called only by `crate::normalize` before table lookup (never by shaping), contracting the four
-//! chain-final expansions back to their compact `MNG.normalize.json` forms (`mng-canonical/7`):
+//! chain-final expansions back to their compact `MNG.normalize.json` forms (`mng-canonical/7`) and
+//! mapping `Hr:isol`/`Hr:init` to `Zr` so `MNG.normalize.json` stays unchanged:
 //!
-//! | Rule | Tail pair | Contracts to | Condition (chain-final, `pad_right == 0`) |
+//! | Rule | Source | Contracts to | Condition |
 //! |---|---|---|---|
-//! | C1 | `A + Aa` | `A:isol` | Entire chain is `A Aa`, no adjacent joiner (`pad_left == 0`) |
-//! | C2 | `<bowed> + A + Aa` | `<bowed> + Aa:fina` | Preceded immediately in the same chain by `<bowed>` |
-//! | C3 | `O + Aa` | `B2:fina` (or `Zwj + B2` if standalone) | Always at chain tail (`pad_right == 0`) |
-//! | C4 | `I + Aa` | `G:fina` (or `Zwj + G` if standalone) | Always at chain tail (`pad_right == 0`) |
+//! | C1 | `A + Aa` | `A:isol` | Entire chain is `A Aa`, no adjacent joiner (`pad_left == 0 && pad_right == 0`) |
+//! | C2 | `<bowed> + A + Aa` | `<bowed> + Aa:fina` | Preceded immediately in the same chain by `<bowed>`, `pad_right == 0` |
+//! | C3 | `O + Aa` | `B2:fina` (or `Zwj + B2` if standalone) | Chain tail (`pad_right == 0`) |
+//! | C4 | `I + Aa` | `G:fina` (or `Zwj + G` if standalone) | Chain tail (`pad_right == 0`) |
+//! | C5 | `Hr:isol` / `Hr:init` | `Zr` | Chain-initial `Hr` (`pad_left == 0`) encodes via `MNG.normalize.json`'s `Zr` (`ᡁ`) entry |
 //!
 //! For C3 and C4, when `O + Aa` or `I + Aa` stands alone as a 2-unit chain with no left joiner
 //! (`chain.len() == 2 && pad_left == 0`, e.g. word start or directly after `Mvs` / `Zwnj`),
 //! `contract` prepends `Zwj` so `B2` / `G` lands at `Position::Fina`. This keeps suffix encoding
 //! uniform (`‍ᠪ᠋` / `‍ᠭ᠌`, matching `...ᠪ᠋` / `...ᠭ᠌` in longer chains) rather than switching to the
-//! uncommon `ᠤ᠋ᠠ᠋` / `ᠢ᠋ᠠ᠋` spelling. Because `expand` unconditionally expands `B2` and `G:fina`
-//! and `canonical_controls` drops the leading `Zwj` before `O`/`I`, `canonical_units(&contract(&s)) == s`
-//! still holds across every boundary (`None`, `Mvs`, `Zwnj`).
+//! uncommon `ᠤ᠋ᠠ᠋` / `ᠢ᠋ᠠ᠋` spelling. Because `expand` unconditionally expands `B2` and `G:fina`,
+//! `replace` maps `Zr` back to `Hr`, and `canonical_controls` drops the leading `Zwj` before
+//! `O`/`I`, `canonical_units(&contract(&s)) == s` holds across every boundary (`None`, `Mvs`,
+//! `Zwnj`).
 //!
 //! # Bowed written units, termination, and round-trip
 //!
@@ -73,10 +81,12 @@
 //! `data/ligatures.ts` (required `BAa`/`PAa`/`FAa`/`GAa`/`GxAa`/`KAa`/`K2Aa`), and this crate's
 //! `rules::iii5_post_bowed_at`.
 //!
-//! `expand` eliminates all `Dd`, `Cr`, `B2`, `H:medi`, `Hx:medi`, `G:fina`, `A:isol`, and
-//! `<bowed> [Zwj*] Aa:fina` in one pass, and `canonical_controls` (with the Z-Keep guard) can
-//! never recreate any of them. Hence `canonical_units(canonical_units(u)) == canonical_units(u)`
-//! holds in one pass, and for every canonical output `s`, `canonical_units(&contract(&s)) == s`.
+//! `expand` (E1–E9), `drop_redundant_zwj`, and `replace` (R1–R4) eliminate all `Dd`, `Cr`,
+//! `B2`, `Zr`, `H:medi`, `Hx:medi`, `G:fina`, `A:isol`, `<bowed> [Zwj*] Aa:fina`, `B:isol`, and
+//! `G:isol` in one pass, and `canonical_controls` (pure control-only tables plus the Z-Keep guard)
+//! can never recreate any of them. Hence
+//! `canonical_units(canonical_units(u)) == canonical_units(u)` holds in one pass, and for every
+//! canonical output `s`, `canonical_units(&contract(&s)) == s`.
 
 use crate::generated::enums::WrittenUnit;
 use crate::normalize::{is_joiner, slot_position};
@@ -103,7 +113,7 @@ fn chain_position(index: usize, len: usize, pad_left: usize, pad_right: usize) -
     slot_position(index + pad_left, 1, len + pad_left + pad_right)
 }
 
-/// The replacement for one unit at one position in `expand` (rules E1–E7).
+/// The 1→2 expansion for one unit at one position in `expand` (rules E1–E7).
 ///
 /// `Dd`, `Cr`, and `B2` expand wherever they occur (`Dd` and `B2` exist only in positions where
 /// they are duplicates, and `Cr` is a duplicate in every position); `H` and `Hx` expand in medial
@@ -131,20 +141,17 @@ fn preceded_by_bowed_through_zwj<T: UnitItem>(prefix: &[T]) -> bool {
     i > 0 && is_bowed(prefix[i - 1].unit())
 }
 
-/// Expand all nine visual duplicate encodings (rules E1–E9) in a single pass into one flat `Vec`.
+/// Expand all nine compound-unit duplicate rules (E1–E9) in a single pass into one flat `Vec`.
 ///
-/// Runs in shaping before [`crate::controls::canonical_controls`], so all expanded units —
-/// including `G:fina` (`I Aa`), `B2` (`O Aa`), `<bowed> [Zwj*] Aa:fina` (`<bowed> [Zwj*] A Aa`),
-/// and `A:isol` (`A Aa`) — are already in place when redundant ZWJ/ZWNJ rules inspect their
-/// neighbors.
+/// Runs as stage 1 of [`crate::shaper::canonical_units`], before [`crate::replace::replace`]
+/// (R1–R4) and [`crate::controls::canonical_controls`].
 pub(crate) fn expand(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
     expand_items(shape)
 }
 
-/// Generic single-pass duplicate expansion (E1–E9) that preserves per-unit metadata carried by `T`.
+/// Generic single-pass expansion (E1–E9) that preserves per-unit metadata carried by `T`.
 ///
-/// Every expanded unit inherits the metadata (e.g. source token index) of the unit that was
-/// expanded.
+/// Every expanded unit inherits the metadata (e.g. source token index) of the unit that expanded.
 pub(crate) fn expand_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
     let mut out = Vec::with_capacity(shape.len() + 2);
     let mut start = 0;
@@ -205,13 +212,15 @@ pub(crate) fn expand_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
     out
 }
 
-/// Contract the four chain-ending tail pairs (`A Aa`, `<bowed> A Aa`, `O Aa`, `I Aa`) for
-/// normalization table lookup (rules C1–C4).
+/// Contract the four chain-ending tail pairs (`A Aa`, `<bowed> A Aa`, `O Aa`, `I Aa`) and map
+/// `Hr:isol`/`Hr:init` → `Zr` for normalization table lookup (rules C1–C5).
 ///
 /// Called only by `crate::normalize`, never by shaping. For C3 (`O Aa`) and C4 (`I Aa`) with
 /// `pad_right == 0`, a standalone 2-unit chain (`pad_left == 0 && chain.len() == 2`) contracts to
 /// `[Zwj, B2]` / `[Zwj, G]` so the merged unit lands at `Position::Fina` and encodes uniformly as
-/// `‍ᠪ᠋` / `‍ᠭ᠌`.
+/// `‍ᠪ᠋` / `‍ᠭ᠌`. For C5, chain-initial `Hr` (`pad_left == 0`, i.e. `Hr:isol` or `Hr:init`) maps
+/// to `Zr` so `MNG.normalize.json` encodes short-hook `Hr:isol`/`Hr:init` directly as `ᡁ` without
+/// changing the generated normalize table.
 pub(crate) fn contract(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
     let mut out = Vec::with_capacity(shape.len());
     let mut start = 0;
@@ -230,8 +239,12 @@ pub(crate) fn contract(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
         let pad_right = usize::from(end < shape.len() && is_joiner(shape[end]));
         let out_start = out.len();
         out.extend_from_slice(chain);
-        // Every contraction requires the pair to end the chain with no right joiner. Inspect that
-        // pair once; a newly merged Aa must not be fed back to consume another A.
+        // C5: Hr at isol or init (index 0 with no left joiner) → Zr for MNG.normalize.json lookup.
+        if pad_left == 0 && chain[0] == WrittenUnit::Hr {
+            out[out_start] = WrittenUnit::Zr;
+        }
+        // Every tail contraction (C1–C4) requires the pair to end the chain with no right joiner.
+        // Inspect that pair once; a newly merged Aa must not be fed back to consume another A.
         if pad_right == 0 {
             if let Some(index) = chain.len().checked_sub(2) {
                 if chain[index + 1] == WrittenUnit::Aa {
@@ -280,15 +293,16 @@ pub(crate) fn contract(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
 mod tests {
     use super::*;
     use crate::controls::canonical_controls;
+    use crate::replace::replace;
     use crate::shaper::canonical_units;
     use crate::{Locale, Shaper};
     use WrittenUnit::{
-        Aa, Ch, Cr, Dd, Gx, Hx, Mvs, Nirugu, Zwj, Zwnj, A, B, B2, D, F, G, H, I, K, K2, L, M, N, O,
-        P, R, S, T,
+        Aa, Ch, Cr, Dd, Gx, Hr, Hx, Mvs, Nirugu, Zr, Zwj, Zwnj, A, B, B2, D, F, G, H, I, K, K2, L,
+        M, N, O, P, R, S, T, U,
     };
 
-    const FULL_ALPHABET: [WrittenUnit; 21] = [
-        A, Aa, O, I, N, B, P, F, Gx, K, K2, B2, G, Dd, H, Hx, Cr, Nirugu, Zwj, Zwnj, Mvs,
+    const FULL_ALPHABET: [WrittenUnit; 24] = [
+        A, Aa, O, U, I, N, B, P, F, Gx, K, K2, B2, G, Dd, H, Hx, Cr, Zr, Hr, Nirugu, Zwj, Zwnj, Mvs,
     ];
 
     fn for_each_sequence(
@@ -308,11 +322,14 @@ mod tests {
         }
     }
 
-    /// Assert that `units` has no residual E1–E9 expansion target anywhere.
+    /// Assert that `units` has no residual E1–E9 expansion or R1–R4 replacement target anywhere.
     fn assert_expansion_complete(units: &[WrittenUnit], context: &[WrittenUnit]) {
         assert!(
-            !units.contains(&Dd) && !units.contains(&Cr) && !units.contains(&B2),
-            "Dd, Cr, or B2 survived canonical_units: {context:?} -> {units:?}"
+            !units.contains(&Dd)
+                && !units.contains(&Cr)
+                && !units.contains(&B2)
+                && !units.contains(&Zr),
+            "Dd, Cr, B2, or Zr survived canonical_units: {context:?} -> {units:?}"
         );
         let mut start = 0;
         while start < units.len() {
@@ -328,6 +345,25 @@ mod tests {
             let left_tok = start.checked_sub(1).map(|i| units[i]);
             let pad_left = usize::from(left_tok.is_some_and(is_joiner));
             let pad_right = usize::from(end < units.len() && is_joiner(units[end]));
+            let mut left_idx = start;
+            while left_idx > 0 && units[left_idx - 1] == Zwj {
+                left_idx -= 1;
+            }
+            let mut right_idx = end;
+            while right_idx < units.len() && units[right_idx] == Zwj {
+                right_idx += 1;
+            }
+            let has_left_zwj = left_idx < start;
+            let has_right_zwj = right_idx > end;
+            let is_edge = |unit: WrittenUnit| matches!(unit, Mvs | Zwnj);
+            let left_is_edge = left_idx == 0 || is_edge(units[left_idx - 1]);
+            let right_is_edge = right_idx == units.len() || is_edge(units[right_idx]);
+            if chain.len() == 1 && matches!(chain[0], B | G) {
+                assert!(
+                    !(left_is_edge && right_is_edge && (!has_left_zwj || has_right_zwj)),
+                    "lone B/G survived: {context:?} -> {units:?}"
+                );
+            }
             for (index, &unit) in chain.iter().enumerate() {
                 let pos = chain_position(index, chain.len(), pad_left, pad_right);
                 assert!(
@@ -345,6 +381,14 @@ mod tests {
                 assert!(
                     !(unit == A && pos == Position::Isol),
                     "A:isol survived: {context:?} -> {units:?}"
+                );
+                assert!(
+                    !(unit == B && pos == Position::Isol),
+                    "B:isol survived: {context:?} -> {units:?}"
+                );
+                assert!(
+                    !(unit == G && pos == Position::Isol),
+                    "G:isol survived: {context:?} -> {units:?}"
                 );
             }
             if pad_right == 0 && chain.last() == Some(&Aa) {
@@ -377,8 +421,8 @@ mod tests {
         assert_eq!(expand(&[L, G]), [L, I, Aa]);
         assert_eq!(expand(&[Nirugu, G]), [Nirugu, I, Aa]);
         assert_eq!(expand(&[Zwj, N, G]), [Zwj, N, I, Aa]);
-        assert_eq!(expand(&[Zwj, G]), [Zwj, I, Aa]); // lone Zwj+G expands
-        assert_eq!(expand(&[G]), [G]); // G:isol kept
+        assert_eq!(expand(&[Zwj, G]), [Zwj, I, Aa]); // lone Zwj+G expands (E6)
+        assert_eq!(expand(&[G]), [G]); // pure expand leaves G:isol to replace (R2)
         assert_eq!(expand(&[L, G, Zwj]), [L, G, Zwj]); // G:medi kept
 
         // E7: B2 → O + Aa (unconditionally across all positions, including lone Zwj+B2)
@@ -399,7 +443,7 @@ mod tests {
                 expand(&[bowed_unit, Zwj, Zwj, Aa]),
                 [bowed_unit, Zwj, Zwj, A, Aa]
             );
-            // Never crosses Nirugu, Mvs, or Zwnj.
+            // Never crosses Nirugu, Mvs, or Zwnj (expand does not perform R1/R2).
             assert_eq!(expand(&[bowed_unit, Nirugu, Aa]), [bowed_unit, Nirugu, Aa]);
             assert_eq!(
                 expand(&[bowed_unit, Nirugu, Zwj, Aa]),
@@ -432,6 +476,7 @@ mod tests {
         // E9: A:isol → A + Aa
         assert_eq!(expand(&[A]), [A, Aa]);
         assert_eq!(expand(&[Mvs, A]), [Mvs, A, Aa]);
+        assert_eq!(expand(&[P, Zwnj, A]), [P, Zwnj, A, Aa]);
         assert_eq!(expand(&[B, Zwnj, A]), [B, Zwnj, A, Aa]);
         assert_eq!(expand(&[A, Aa]), [A, Aa]);
         assert_eq!(expand(&[A, Zwj]), [A, Zwj]);
@@ -483,6 +528,19 @@ mod tests {
         }
         assert_eq!(contract(&[B, Zwj, A, Aa]), [B, Zwj, A, Aa]);
         assert_eq!(contract(&[Nirugu, A, Aa]), [Nirugu, A, Aa]);
+
+        // C5: Hr:isol / Hr:init → Zr (while Hr:medi / Hr:fina stay Hr).
+        assert_eq!(contract(&[Hr]), [Zr]);
+        assert_eq!(contract(&[Hr, A]), [Zr, A]);
+        assert_eq!(contract(&[Hr, Nirugu]), [Zr, Nirugu]);
+        assert_eq!(contract(&[N, Zwnj, Hr]), [N, Zwnj, Zr]);
+        assert_eq!(contract(&[Mvs, Hr]), [Mvs, Zr]);
+        assert_eq!(contract(&[Hr, O, Aa]), [Zr, B2]);
+        assert_eq!(contract(&[Hr, I, Aa]), [Zr, G]);
+        assert_eq!(contract(&[Zwj, Hr]), [Zwj, Hr]); // Hr:fina stays Hr
+        assert_eq!(contract(&[A, Hr]), [A, Hr]); // Hr:fina stays Hr
+        assert_eq!(contract(&[A, Hr, Zwj]), [A, Hr, Zwj]); // Hr:medi stays Hr
+        assert_eq!(contract(&[Nirugu, Hr, A]), [Nirugu, Hr, A]); // Hr:medi stays Hr
     }
 
     #[test]
@@ -514,20 +572,27 @@ mod tests {
         // Bowed + Zwj* + Aa:fina expands via E8 and drops interior Zwj.
         assert_eq!(canonical_units(&[B, Zwj, Aa]), [B, A, Aa]);
         assert_eq!(canonical_units(&[B, Zwj, Zwj, Aa]), [B, A, Aa]);
-        // Bowed + Zwnj + Aa: Z-Keep guard retains Zwnj so no tooth is manufactured.
-        assert_eq!(canonical_units(&[B, Zwnj, Aa]), [B, Zwnj, Aa]);
+        // Bowed + Zwnj + Aa: lone B/G expand to U/I first (keeping Zwnj because U/I are not in
+        // ISOL_TO_INIT), while non-B/G bowed units and non-lone B/G keep Zwnj via Z-Keep guard.
+        assert_eq!(canonical_units(&[B, Zwnj, Aa]), [U, Zwnj, Aa]);
+        assert_eq!(canonical_units(&[G, Zwnj, Aa]), [I, Zwnj, Aa]);
         assert_eq!(
             canonical_units(&[A, B, Zwj, Zwnj, Aa]),
             [A, B, Zwj, Zwnj, Aa]
         );
-        assert_eq!(canonical_units(&[B, Zwnj, Zwj, Aa]), [B, Zwnj, Aa]);
+        assert_eq!(canonical_units(&[B, Zwnj, Zwj, Aa]), [U, Zwnj, Aa]);
         assert_eq!(canonical_units(&[B, Nirugu, Zwj, Aa]), [B, Nirugu, Aa]);
 
         for bowed_unit in [B, P, F, G, Gx, K, K2] {
+            let lone_unit = match bowed_unit {
+                B => U,
+                G => I,
+                other => other,
+            };
             assert_eq!(canonical_units(&[bowed_unit, Zwj, Aa]), [bowed_unit, A, Aa]);
             assert_eq!(
                 canonical_units(&[bowed_unit, Zwnj, Aa]),
-                [bowed_unit, Zwnj, Aa]
+                [lone_unit, Zwnj, Aa]
             );
             assert_eq!(
                 canonical_units(&[A, bowed_unit, Zwj, Zwnj, Aa]),
@@ -535,7 +600,7 @@ mod tests {
             );
             assert_eq!(
                 canonical_units(&[bowed_unit, Zwnj, Zwj, Aa]),
-                [bowed_unit, Zwnj, Aa]
+                [lone_unit, Zwnj, Aa]
             );
         }
     }
@@ -564,11 +629,16 @@ mod tests {
                 s,
                 "canonical_controls not stable on canonical output: {input:?} -> {s:?}"
             );
-            // 3. Expansion completeness.
+            // 3. Expansion and replacement completeness.
             assert_eq!(
                 expand(&s),
                 s,
                 "expand not stable on canonical output: {input:?} -> {s:?}"
+            );
+            assert_eq!(
+                replace(&s),
+                s,
+                "replace not stable on canonical output: {input:?} -> {s:?}"
             );
             assert_expansion_complete(&s, input);
             // 4. Contraction round-trip.
@@ -584,8 +654,12 @@ mod tests {
             for_each_sequence(&FULL_ALPHABET, length, check);
         }
 
-        const TAIL_ALPHABET: [WrittenUnit; 11] = [A, Aa, O, I, B, B2, G, Nirugu, Zwj, Zwnj, Mvs];
-        for_each_sequence(&TAIL_ALPHABET, 5, check);
+        const TAIL_ALPHABET: [WrittenUnit; 13] =
+            [A, Aa, O, U, I, B, B2, G, Zr, Hr, Nirugu, Zwj, Zwnj];
+        for_each_sequence(&TAIL_ALPHABET, 4, check);
+        const SHORT_TAIL_ALPHABET: [WrittenUnit; 11] =
+            [A, Aa, O, I, B, B2, G, Zr, Nirugu, Zwj, Zwnj];
+        for_each_sequence(&SHORT_TAIL_ALPHABET, 5, check);
     }
 
     /// Regression coverage for issue #76 and single-pass `expand` + Z-Keep word examples.
@@ -615,14 +689,15 @@ mod tests {
                 &[B, A, Aa],
                 "\u{182A}\u{1820}\u{180B}",
             ),
-            // ᠪ‌ᠠ᠌ / ᠪ‌‍ᠠ (0 teeth: ZWNJ blocks the tooth-forming ligature and is kept)
+            // ᠪ‌ᠠ᠌ / ᠪ‌‍ᠠ / ᠤ᠋‌ᠠ᠌ (0 teeth: lone B → U and ZWNJ is kept)
             (
                 &[
                     "\u{182A}\u{200C}\u{1820}\u{180C}",
                     "\u{182A}\u{200C}\u{200D}\u{1820}",
+                    "\u{1824}\u{180B}\u{200C}\u{1820}\u{180C}",
                 ],
-                &[B, Zwnj, Aa],
-                "\u{182A}\u{200C}\u{1820}\u{180C}",
+                &[U, Zwnj, Aa],
+                "\u{1824}\u{180B}\u{200C}\u{1820}\u{180C}",
             ),
             // ᠠ᠋ᠪ᠋ / ᠣᠠ᠋
             (
@@ -679,9 +754,66 @@ mod tests {
                 &[O, Aa],
                 "\u{200D}\u{182A}\u{180B}",
             ),
-            // Bare ᠭ᠌ stays [G] → "ᠭ᠌"; bare ᠪ᠋ stays [B] → "ᠪ".
-            (&["\u{182D}\u{180C}"], &[G], "\u{182D}\u{180C}"),
-            (&["\u{182A}\u{180B}", "\u{182A}"], &[B], "\u{182A}"),
+            // Lone G (ᠭ᠌ / ᠬ᠌ / ᠭ᠌‍ / ‍ᠭ᠌‍) → [I] → "ᠢ᠋"; lone B (ᠪ / ᠪ᠋ / ᠪ‍ / ‍ᠪ‍) → [U] → "ᠤ᠋".
+            (
+                &[
+                    "\u{182D}\u{180C}",
+                    "\u{182C}\u{180C}",
+                    "\u{182D}\u{180C}\u{200D}",
+                    "\u{200D}\u{182D}\u{180C}\u{200D}",
+                    "\u{1822}\u{180B}",
+                ],
+                &[I],
+                "\u{1822}\u{180B}",
+            ),
+            (
+                &[
+                    "\u{182A}\u{180B}",
+                    "\u{182A}",
+                    "\u{182A}\u{200D}",
+                    "\u{200D}\u{182A}\u{200D}",
+                    "\u{1824}\u{180B}",
+                    "\u{1826}\u{180C}",
+                ],
+                &[U],
+                "\u{1824}\u{180B}",
+            ),
+            // All Zr forms unify into Hr (short hook at isol/init/medi, long tail at fina).
+            (
+                &[
+                    "\u{1841}",
+                    "\u{1841}\u{200D}",
+                    "\u{200D}\u{1841}",
+                    "\u{200D}\u{1841}\u{200D}",
+                    "\u{200D}\u{183E}\u{200D}",
+                ],
+                &[Hr],
+                "\u{1841}",
+            ),
+            (
+                &[
+                    "\u{1841}\u{1820}",
+                    "\u{200D}\u{1841}\u{1820}",
+                    "\u{200D}\u{183E}\u{1820}",
+                ],
+                &[Hr, A],
+                "\u{1841}\u{1820}\u{180C}",
+            ),
+            (&["\u{200D}\u{183E}"], &[Zwj, Hr], "\u{200D}\u{183E}"),
+            (
+                &["\u{1820}\u{1841}\u{1820}", "\u{1820}\u{183E}\u{1820}"],
+                &[A, A, Hr, A],
+                "\u{1820}\u{180B}\u{1820}\u{183E}\u{1820}\u{180C}",
+            ),
+            (
+                &[
+                    "\u{1820}\u{1841}",
+                    "\u{1820}\u{1841}\u{200D}",
+                    "\u{1820}\u{183E}\u{200D}",
+                ],
+                &[A, A, Hr, Zwj],
+                "\u{1820}\u{180B}\u{1820}\u{183E}\u{200D}",
+            ),
         ];
 
         for &(inputs, expected_shape, expected_norm) in cases {
@@ -724,13 +856,22 @@ mod tests {
         let engine = Shaper::new(Locale::Mng);
         let font = crate::FontShaper::new();
 
-        // Bare and ZWJ-prefixed G / B2.
+        // Bare and ZWJ-prefixed G / B / B2 / Zr.
         for (word, expected) in [
-            ("\u{182D}", &[Hx][..]),                    // ᠭ (isolated g → Hx)
-            ("\u{182D}\u{180C}", &[G][..]),             // ᠭ᠌ (isolated G)
-            ("\u{200D}\u{182D}", &[I, Aa][..]),         // ‍ᠭ (lone Zwj+G → I+Aa)
-            ("\u{182A}\u{180B}", &[B][..]),             // ᠪ᠋ (isolated b+FVS1)
-            ("\u{200D}\u{182A}\u{180B}", &[O, Aa][..]), // ‍ᠪ᠋ (lone Zwj+B2 → O+Aa)
+            ("\u{182D}", &[Hx][..]),                          // ᠭ (isolated g → Hx)
+            ("\u{182D}\u{180C}", &[I][..]),                   // ᠭ᠌ (isolated G → I)
+            ("\u{200D}\u{182D}", &[I, Aa][..]),               // ‍ᠭ (lone Zwj+G → I+Aa)
+            ("\u{182A}\u{180B}", &[U][..]),                   // ᠪ᠋ (isolated B → U)
+            ("\u{200D}\u{182A}\u{180B}", &[O, Aa][..]),       // ‍ᠪ᠋ (lone Zwj+B2 → O+Aa)
+            ("\u{1841}", &[Hr][..]),                          // ᡁ (isolated Zr → Hr)
+            ("\u{1841}\u{1820}", &[Hr, A][..]),               // ᡁᠠ (initial Zr → Hr)
+            ("\u{1820}\u{1841}\u{1820}", &[A, A, Hr, A][..]), // ᠠᡁᠠ (medial Zr → Hr)
+            ("\u{1820}\u{1841}", &[A, A, Hr, Zwj][..]),       // ᠠᡁ (final Zr → Hr+Zwj)
+            ("\u{200D}\u{1841}", &[Hr][..]),                  // ‍ᡁ (lone short hook → Hr)
+            ("\u{200D}\u{183E}\u{200D}", &[Hr][..]),          // ‍ᠾ‍ (lone Hr:medi → Hr)
+            ("\u{200D}\u{183E}", &[Zwj, Hr][..]),             // ‍ᠾ (long-tailed Hr:fina)
+            ("\u{200D}\u{183E}\u{1820}", &[Hr, A][..]),       // ‍ᠾᠠ (initial Hr:medi+A → Hr+A)
+            ("\u{200D}\u{1841}\u{1820}", &[Hr, A][..]),       // ‍ᡁᠠ (initial Zr+A → Hr+A)
         ] {
             assert_eq!(engine.shape(word).unwrap(), expected, "engine({word:?})");
             assert_eq!(font.shape(word).unwrap(), expected, "font({word:?})");
@@ -738,20 +879,20 @@ mod tests {
 
         // All 7 Hudum bowed consonants with ZWNJ + Aa (isol a+FVS2 = U+1820 U+180C),
         // plus ZWJ+ZWNJ after initial A and ZWNJ+ZWJ before post-bowed a.
-        let bowed_spellings: &[(WrittenUnit, &str)] = &[
-            (B, "\u{182A}"),
-            (P, "\u{182B}"),
-            (F, "\u{1839}"),
-            (G, "\u{182D}\u{180C}"),
-            (Gx, "\u{182C}\u{180F}"),
-            (K, "\u{183B}"),
-            (K2, "\u{183A}"),
+        let bowed_spellings: &[(WrittenUnit, WrittenUnit, &str)] = &[
+            (B, U, "\u{182A}"),
+            (P, P, "\u{182B}"),
+            (F, F, "\u{1839}"),
+            (G, I, "\u{182D}\u{180C}"),
+            (Gx, Gx, "\u{182C}\u{180F}"),
+            (K, K, "\u{183B}"),
+            (K2, K2, "\u{183A}"),
         ];
-        for &(unit, bowed) in bowed_spellings {
+        for &(unit, lone_unit, bowed) in bowed_spellings {
             let zwnj_aa = format!("{bowed}\u{200C}\u{1820}\u{180C}");
             assert_eq!(
                 engine.shape(&zwnj_aa).unwrap(),
-                [unit, Zwnj, Aa],
+                [lone_unit, Zwnj, Aa],
                 "engine({unit:?} + ZWNJ + Aa)"
             );
             assert_eq!(
@@ -786,9 +927,9 @@ mod tests {
             );
         }
 
-        // B + ZWNJ + ZWJ + a: post_bowed resolves a:fina → Aa, Z-Keep retains ZWNJ.
+        // B + ZWNJ + ZWJ + a: post_bowed resolves a:fina → Aa; lone B → U and ZWNJ stays.
         let b_zwnj_zwj_a = "\u{182A}\u{200C}\u{200D}\u{1820}";
-        assert_eq!(engine.shape(b_zwnj_zwj_a).unwrap(), [B, Zwnj, Aa]);
-        assert_eq!(font.shape(b_zwnj_zwj_a).unwrap(), [B, Zwnj, Aa]);
+        assert_eq!(engine.shape(b_zwnj_zwj_a).unwrap(), [U, Zwnj, Aa]);
+        assert_eq!(font.shape(b_zwnj_zwj_a).unwrap(), [U, Zwnj, Aa]);
     }
 }

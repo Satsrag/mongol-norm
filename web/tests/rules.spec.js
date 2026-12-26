@@ -58,16 +58,21 @@ test("concise overall policy translates and connects both detailed references", 
   await expect(page.locator("h1")).toHaveText("Control-character removal policy");
   await expect(page.locator("ol a")).toHaveText(["ZWJ drop", "ZWNJ drop"]);
   await expect(page.locator("#p05-4")).toContainText("Repeat the complete round until nothing changes.");
+  const dropZwjLinks = page.locator('a[href="../zwj-drop-rules/"]', { hasText: "drop_redundant_zwj" });
+  await expect(dropZwjLinks).toHaveCount(1);
   await page.getByRole("button", { name: "中文", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator("h1")).toHaveText("控制符删除总方案");
   await expect(page.locator("#p05-4")).toContainText("整轮有变化就重跑，直到稳定。");
+  await expect(dropZwjLinks).toHaveCount(1);
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(dropZwjLinks).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await checkLocalLinks(page);
   await page.getByRole("button", { name: "English", exact: true }).click();
+  await expect(dropZwjLinks).toHaveCount(1);
   expect(await page.locator("i18n-text").evaluateAll(nodes => nodes.every(node => !/[\u4e00-\u9fff]/.test(node.textContent)))).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -78,6 +83,8 @@ test("duplicate unit reference translates text, tooltips and navigation without 
   await page.goto("/duplicate-unit-rules/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("h1")).toHaveText("Duplicate unit unification rules");
+  const dropZwjLinks = page.locator('a[href="../zwj-drop-rules/"]', { hasText: "drop_redundant_zwj" });
+  await expect(dropZwjLinks).toHaveCount(2);
   const snapshot = () => page.locator(".render-queue").evaluateAll(queues => queues.map(queue => ({
     glyphs: [...queue.querySelectorAll("path")].map(path => path.getAttribute("d")),
     norm: [...queue.querySelectorAll(".norm-text")].map(node => node.textContent),
@@ -91,13 +98,16 @@ test("duplicate unit reference translates text, tooltips and navigation without 
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator("h1")).toHaveText("同形单元归一规则");
   await expect(page.locator("nav").first()).toHaveAttribute("aria-label", "同形单元归一规则目录");
+  await expect(dropZwjLinks).toHaveCount(2);
   await page.locator(".term").filter({ hasText: /^isol$/ }).first().focus();
   await expect(page.locator("#term-tooltip")).toHaveText("独立形。");
   expect(await snapshot()).toEqual(before);
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(dropZwjLinks).toHaveCount(2);
   await page.getByRole("button", { name: "English", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(dropZwjLinks).toHaveCount(2);
   expect(await page.locator("i18n-text").evaluateAll(nodes => nodes.every(node => !/[\u4e00-\u9fff]/.test(node.textContent)))).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
