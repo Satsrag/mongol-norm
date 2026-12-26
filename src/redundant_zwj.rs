@@ -67,19 +67,19 @@ use WrittenUnit::{
     R, S, T, U, W, Y, Z,
 };
 
-/// Segment-initial `Zwj U X…` → `U X…` (`U:medi` ≡ `U:init`); at the start of the word or after an MVS.
-pub(crate) const INITIAL_BEFORE_LETTER: &[WrittenUnit] = &[
+/// Segment-initial `Zwj U X…` → `U X…` (`U:medi` → `U:init`); at the start of the word or after an MVS/ZWNJ.
+pub(crate) const MEDI_TO_INIT: &[WrittenUnit] = &[
     B, C, Ch, D, F, G, Gx, Hr, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
-/// Segment-initial `Zwj U` with `U` alone in its segment → `U` (`U:fina` ≡ `U:isol`).
-pub(crate) const INITIAL_ALONE: &[WrittenUnit] = &[Aa, I, U];
+/// Segment-initial `Zwj U` with `U` alone in its segment → `U` (`U:fina` → `U:isol`).
+pub(crate) const FINA_TO_ISOL: &[WrittenUnit] = &[Aa, I, U];
 
-/// Segment-final `…X U Zwj` → `…X U` (`U:medi` ≡ `U:fina`); at the end of the word or before an MVS.
-pub(crate) const FINAL_AFTER_LETTER: &[WrittenUnit] = &[O];
+/// Segment-final `…X U Zwj` → `…X U` (`U:medi` → `U:fina`); at the end of the word or before an MVS/ZWNJ.
+pub(crate) const MEDI_TO_FINA: &[WrittenUnit] = &[O];
 
-/// Segment-final `U Zwj` with `U` alone in its segment → `U` (`U:init` ≡ `U:isol`).
-pub(crate) const FINAL_ALONE: &[WrittenUnit] = &[
+/// Segment-final `U Zwj` with `U` alone in its segment → `U` (`U:init` → `U:isol`).
+pub(crate) const INIT_TO_ISOL: &[WrittenUnit] = &[
     C, Ch, D, F, Gx, H, Hr, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z,
 ];
 
@@ -136,22 +136,14 @@ fn is_redundant<T: UnitItem>(units: &[T], index: usize) -> bool {
             // so dropping the ZWJ turns `n:medi` into `n:init`; nothing (or an edge) leaves a
             // lone `n`, `fina` → `isol`.
             let alone = units.get(index + 2).is_none_or(|item| is_edge(item.unit()));
-            let same_shape = if alone {
-                INITIAL_ALONE
-            } else {
-                INITIAL_BEFORE_LETTER
-            };
+            let same_shape = if alone { FINA_TO_ISOL } else { MEDI_TO_INIT };
             same_shape.contains(&n)
         }
         (Some(p), None | Some(Mvs | Zwnj)) if is_letter(p) => {
             // An MVS or ZWNJ ends the segment like the end of the word: `p` is `fina` (or
             // `isol`) either way.
             let alone = index < 2 || is_edge(units[index - 2].unit());
-            let same_shape = if alone {
-                FINAL_ALONE
-            } else {
-                FINAL_AFTER_LETTER
-            };
+            let same_shape = if alone { INIT_TO_ISOL } else { MEDI_TO_FINA };
             same_shape.contains(&p)
         }
         // A lone `Zwj` is the whole shape.

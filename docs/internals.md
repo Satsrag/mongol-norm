@@ -260,9 +260,9 @@ Position is part of every rule, and it is the *chain* position `normalize` alrea
 between structural units, with a nirugu or ZWJ neighbour padding the chain the way it pads the
 rendering. Because `expand` runs *before* `canonical_controls`, `G:fina` and `B2` need no special
 exemption for lone `Zwj+G` or `Zwj+B2`: `Zwj+G` expands to `Zwj+I+Aa`, and the subsequent ZWJ pass
-drops the now-redundant leading `Zwj` (`I` is in `INITIAL_BEFORE_LETTER`) to yield `I Aa` — matching
+drops the now-redundant leading `Zwj` (`I` is in `MEDI_TO_INIT`) to yield `I Aa` — matching
 `hudum.otf`'s ink for `‍ᠭ` `[zwj, g]`, `‍ᠢᠠ᠋` `[zwj, i, a, fvs1]`, and `ᠢ᠋ᠠ᠋` `[i, fvs1, a, fvs1]`.
-Likewise `Zwj+B2` expands to `Zwj+O+Aa` and drops `Zwj` (`O` is in `INITIAL_BEFORE_LETTER`) to yield
+Likewise `Zwj+B2` expands to `Zwj+O+Aa` and drops `Zwj` (`O` is in `MEDI_TO_INIT`) to yield
 `O Aa` — matching `‍ᠪ᠋` `[zwj, b, fvs1]`, `‍ᠤᠠ᠋` `[zwj, u, a, fvs1]`, and `ᠤ᠋ᠠ᠋` `[u, fvs1, a, fvs1]`. In
 normalization, C3 and C4 contract every chain-final `O Aa` / `I Aa` (`pad_right == 0`) to `B2:fina`
 / `G:fina` — prepending `Zwj` (`[Zwj, B2]` / `[Zwj, G]`) when the 2-unit chain has no left joiner

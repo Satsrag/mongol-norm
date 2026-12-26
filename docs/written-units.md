@@ -154,10 +154,10 @@ The table below distinguishes two position concepts:
 - **`Mvs`**: Acts as both a joining boundary and a context barrier for vowel harmony / gender markers (except MVS-specific chachlag and particle rules). `U+202F` (NNBSP) is folded to `Mvs` at tokenization. Consecutive `Mvs` runs collapse to a single `Mvs` (`Mvs+Zwnj+Mvs → Mvs`).
 - **`Nirugu`**: Supplies cursive joining on both sides without blocking context rules. Because `Nirugu` already joins, any `Zwj` directly adjacent to `Nirugu` is dropped. `Nirugu` itself is never dropped or merged.
 - **`Zwj`**: Always dropped next to `Nirugu`, between two letter units (interior of a segment), or when surrounded only by boundaries (`start`/`end`/`Mvs`/`Zwnj`, unless `[Zwj]` is the entire shape). At a segment edge next to a letter `U`, `Zwj` is dropped iff `U` belongs to the matching reviewed Hudum table in [`src/redundant_zwj.rs`](../src/redundant_zwj.rs):
-  - Segment-initial before `U` + more (`medi → init`, `INITIAL_BEFORE_LETTER`, 21 units): `B C Ch D F G Gx Hr I K K2 O P R Rh S Sh T W Y Z`.
-  - Segment-initial before lone `U` (`fina → isol`, `INITIAL_ALONE`, 3 units): `Aa I U`.
-  - Segment-final after more + `U` (`medi → fina`, `FINAL_AFTER_LETTER`, 1 unit): `O`.
-  - Segment-final after lone `U` (`init → isol`, `FINAL_ALONE`, 22 units): `C Ch D F Gx H Hr Hx K K2 L M N P R Rh S Sh T W Y Z`.
+  - Segment-initial before `U` + more (`medi → init`, `MEDI_TO_INIT`, 21 units): `B C Ch D F G Gx Hr I K K2 O P R Rh S Sh T W Y Z`.
+  - Segment-initial before lone `U` (`fina → isol`, `FINA_TO_ISOL`, 3 units): `Aa I U`.
+  - Segment-final after more + `U` (`medi → fina`, `MEDI_TO_FINA`, 1 unit): `O`.
+  - Segment-final after lone `U` (`init → isol`, `INIT_TO_ISOL`, 22 units): `C Ch D F Gx H Hr Hx K K2 L M N P R Rh S Sh T W Y Z`.
 - **`Zwnj`**: Breaks the joining chain like `Mvs` while remaining transparent to UTN #57 context rules. Dropped next to `Mvs`, at word start/end (except lone `[Zwnj]`), between joiners, or when every affected immediate letter neighbor stays equivalent under the 4 reviewed tables in [`src/redundant_zwnj.rs`](../src/redundant_zwnj.rs) (`INIT_TO_MEDI`, `FINA_TO_MEDI`, `ISOL_TO_FINA`, `ISOL_TO_INIT`). **Never dropped** when the **Z-Keep guard** matches: skipping any adjacent `Zwj*`, left is `<bowed>` (`B P F G Gx K K2`) and right is a chain-final `Aa` (followed by end-of-word, `Mvs`, or `Zwnj`), because removing it would trigger the tooth-forming `<bowed>+Aa:fina` ligature (`ᠫ‌ᠠ᠌` `[p, zwnj, a, fvs2]` stays `P+Zwnj+Aa`, and `ᠪ‌ᠠ᠌` `[b, zwnj, a, fvs2]` becomes `U+Zwnj+Aa`).
 
 See [`docs/internals.md`](internals.md#control-character-post-processing) for the complete control-policy loop and edge-case walkthroughs.
