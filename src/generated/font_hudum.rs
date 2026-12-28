@@ -16,17 +16,17 @@ pub(crate) const GLYPH_COUNT: usize = 976;
 #[rustfmt::skip]
 pub(crate) static GLYPHS: [Glyph; GLYPH_COUNT] = [
     Glyph::unsupported(), // 0 .notdef
-    Glyph::mvs(), // 1 mvs
+    Glyph::invalid_mvs(), // 1 mvs
     Glyph::mvs(), // 2 mvs.narrow
-    Glyph::silent(), // 3 fvs1
-    Glyph::silent(), // 4 fvs2
-    Glyph::silent(), // 5 fvs3
-    Glyph::silent(), // 6 fvs4
+    Glyph::invalid_fvs(), // 3 fvs1
+    Glyph::invalid_fvs(), // 4 fvs2
+    Glyph::invalid_fvs(), // 5 fvs3
+    Glyph::invalid_fvs(), // 6 fvs4
     Glyph::nirugu(), // 7 nirugu
     Glyph::zwj(), // 8 zwj
     Glyph::zwnj(), // 9 zwnj
     Glyph::unsupported(), // 10 space
-    Glyph::mvs(), // 11 nnbsp
+    Glyph::invalid_mvs(), // 11 nnbsp
     Glyph::unsupported(), // 12 _A.isol
     Glyph::unsupported(), // 13 _A.init
     Glyph::unsupported(), // 14 _A.medi

@@ -33,8 +33,12 @@ UNIT_TOKEN = re.compile(r"[A-Z][a-z0-9]*")
 
 # Format controls. An MVS that separates nothing is drawn as `nbspace` + `mvs.ignored`, so the
 # unit rides on the space and the second glyph stays silent; an FVS is never ink the crate
-# reports (valid or not); a composer marker is a shaping-time placeholder.
+# reports (valid or not); a composer marker is a shaping-time placeholder. The bare `mvs`,
+# `nnbsp`, and `fvs1`–`fvs4` glyphs draw visible error/placeholder boxes in `hudum.otf` and are
+# tagged so `FontShaper::diagnose` can report them without altering `shape()`.
 MVS_GLYPHS = frozenset(["mvs", "mvs.narrow", "mvs.wide", "mvs.nominal", "nbspace", "nnbsp"])
+INVALID_MVS_GLYPHS = frozenset(["mvs", "nnbsp"])
+INVALID_FVS_GLYPHS = frozenset(["fvs1", "fvs2", "fvs3", "fvs4"])
 NIRUGU_GLYPHS = frozenset(["nirugu", "nirugu.ignored"])
 ZWJ_GLYPHS = frozenset(["zwj", "zwj.ignored"])
 ZWNJ_GLYPHS = frozenset(["zwnj", "zwnj.ignored"])
@@ -44,33 +48,36 @@ SILENT_PREFIXES = ("fvs1", "fvs2", "fvs3", "fvs4", "marker.")
 KINDS = ("letters", "mvs", "nirugu", "zwj", "zwnj", "silent", "unsupported")
 
 # kind: one of KINDS; units: tuple of unit names; letters: code points the glyph draws;
-# form / joining: positions (None unless kind == "letters").
-Glyph = namedtuple("Glyph", "kind units letters form joining")
+# form / joining: positions (None unless kind == "letters");
+# diagnostic: None, "invalid_mvs", "invalid_fvs", or "unsupported".
+Glyph = namedtuple("Glyph", "kind units letters form joining diagnostic")
 
 
 def classify(name):
     """The `Glyph` record of glyph `name` (raises ValueError on a malformed letter name)."""
     if name in MVS_GLYPHS:
-        return Glyph("mvs", ("Mvs",), 0, None, None)
+        diag = "invalid_mvs" if name in INVALID_MVS_GLYPHS else None
+        return Glyph("mvs", ("Mvs",), 0, None, None, diag)
     if name in NIRUGU_GLYPHS:
-        return Glyph("nirugu", ("Nirugu",), 0, None, None)
+        return Glyph("nirugu", ("Nirugu",), 0, None, None, None)
     if name in ZWJ_GLYPHS:
-        return Glyph("zwj", ("Zwj",), 0, None, None)
+        return Glyph("zwj", ("Zwj",), 0, None, None, None)
     if name in ZWNJ_GLYPHS:
-        return Glyph("zwnj", ("Zwnj",), 0, None, None)
+        return Glyph("zwnj", ("Zwnj",), 0, None, None, None)
     if name in SILENT_GLYPHS or name.startswith(SILENT_PREFIXES):
-        return Glyph("silent", (), 0, None, None)
+        diag = "invalid_fvs" if name in INVALID_FVS_GLYPHS else None
+        return Glyph("silent", (), 0, None, None, diag)
     match = LETTER_GLYPH.match(name)
     if match is None:
         # `.notdef`, `space`, punctuation, the `_X.pos` building blocks, …
-        return Glyph("unsupported", (), 0, None, None)
+        return Glyph("unsupported", (), 0, None, None, "unsupported")
     units = tuple(UNIT_TOKEN.findall(match.group("units")))
     if "".join(units) != match.group("units"):
         raise ValueError("glyph {!r}: units segment is not a sequence of units".format(name))
     letters = match.group("cps").count("u")
     form = match.group("form")
     joining = match.group("joining") or form
-    return Glyph("letters", units, letters, form, joining)
+    return Glyph("letters", units, letters, form, joining, None)
 
 
 def read_glyph_order(path):

@@ -105,9 +105,11 @@ shaper.normalize_positioned_written_units([
 shaper.parse_written_units("B+A+Aa")                   # → ['B', 'A', 'Aa']
 ```
 
-Debugging: `shape_detailed(text)` (per-token breakdown whose `written` units align with `shape()`,
-while internal `_shape_raw(text)` / `_shape_detailed_raw(text)` expose pre-expansion UTN #57
-units), `trace(text)` (rule-by-rule trace), `rule_names()`.
+Debugging & diagnostics: `diagnose(text)` (UTN #57 input diagnostics matching `hudum.otf`:
+`invalid_fvs`, `invalid_mvs`, `unsupported_char`), `shape_detailed(text)` (per-token breakdown
+whose `written` units align with `shape()`, while internal `_shape_raw(text)` /
+`_shape_detailed_raw(text)` expose pre-expansion UTN #57 units), `trace(text)` (rule-by-rule
+trace), `rule_names()`.
 
 ### Command line
 
