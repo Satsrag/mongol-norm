@@ -86,6 +86,8 @@ test("canonicalizes redundant controls and copies the remaining breaks", async (
     ["\u180e\u200c\u180e", 0, 1, 0],
     ["\u180a\u200c\u180a", 0, 0, 2],
     ["ᠠ\u180bᠵ\u180e\u180eᠠ\u180c", 0, 1, 0],
+    ["ᠪ\u200cᠠ\u180c", 0, 1, 0],
+    ["ᠲᠠᠯ\u200cᠠ\u180c", 0, 1, 0],
   ]) {
     await page.locator("#input").fill(word);
     const normalized = cli("normalize", word);

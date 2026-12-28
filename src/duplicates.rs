@@ -574,13 +574,14 @@ mod tests {
         assert_eq!(canonical_units(&[B, Zwj, Aa]), [B, A, Aa]);
         assert_eq!(canonical_units(&[B, Zwj, Zwj, Aa]), [B, A, Aa]);
         // Bowed + Zwnj + Aa: lone B/G expand to U/I first, and A+B/G+Zwj+Zwnj+Aa drops Zwj via
-        // cross-unit B:medi→U:fina / G:medi→I:fina; Z-Keep still preserves Zwnj because U/I's
-        // removal-time targets (B/G) are bowed.
-        assert_eq!(canonical_units(&[B, Zwnj, Aa]), [U, Zwnj, Aa]);
-        assert_eq!(canonical_units(&[G, Zwnj, Aa]), [I, Zwnj, Aa]);
-        assert_eq!(canonical_units(&[A, B, Zwj, Zwnj, Aa]), [A, U, Zwnj, Aa]);
-        assert_eq!(canonical_units(&[A, G, Zwj, Zwnj, Aa]), [A, I, Zwnj, Aa]);
-        assert_eq!(canonical_units(&[B, Zwnj, Zwj, Aa]), [U, Zwnj, Aa]);
+        // cross-unit B:medi→U:fina / G:medi→I:fina; Z-Keep preserves the break against tooth
+        // ligatures, and canonical_controls promotes every surviving interior Zwnj before
+        // chain-final Aa to Mvs (#79).
+        assert_eq!(canonical_units(&[B, Zwnj, Aa]), [U, Mvs, Aa]);
+        assert_eq!(canonical_units(&[G, Zwnj, Aa]), [I, Mvs, Aa]);
+        assert_eq!(canonical_units(&[A, B, Zwj, Zwnj, Aa]), [A, U, Mvs, Aa]);
+        assert_eq!(canonical_units(&[A, G, Zwj, Zwnj, Aa]), [A, I, Mvs, Aa]);
+        assert_eq!(canonical_units(&[B, Zwnj, Zwj, Aa]), [U, Mvs, Aa]);
         assert_eq!(canonical_units(&[B, Nirugu, Zwj, Aa]), [B, Nirugu, Aa]);
 
         for bowed_unit in [B, P, F, G, Gx, K, K2] {
@@ -592,12 +593,12 @@ mod tests {
             assert_eq!(canonical_units(&[bowed_unit, Zwj, Aa]), [bowed_unit, A, Aa]);
             assert_eq!(
                 canonical_units(&[bowed_unit, Zwnj, Aa]),
-                [lone_unit, Zwnj, Aa]
+                [lone_unit, Mvs, Aa]
             );
             let expected_after_a: Vec<WrittenUnit> = match bowed_unit {
-                B => vec![A, U, Zwnj, Aa],
-                G => vec![A, I, Zwnj, Aa],
-                other => vec![A, other, Zwj, Zwnj, Aa],
+                B => vec![A, U, Mvs, Aa],
+                G => vec![A, I, Mvs, Aa],
+                other => vec![A, other, Zwj, Mvs, Aa],
             };
             assert_eq!(
                 canonical_units(&[A, bowed_unit, Zwj, Zwnj, Aa]),
@@ -605,7 +606,7 @@ mod tests {
             );
             assert_eq!(
                 canonical_units(&[bowed_unit, Zwnj, Zwj, Aa]),
-                [lone_unit, Zwnj, Aa]
+                [lone_unit, Mvs, Aa]
             );
         }
     }
@@ -694,15 +695,17 @@ mod tests {
                 &[B, A, Aa],
                 "\u{182A}\u{1820}\u{180B}",
             ),
-            // ᠪ‌ᠠ᠌ / ᠪ‌‍ᠠ / ᠤ᠋‌ᠠ᠌ (0 teeth: lone B → U and ZWNJ is kept)
+            // ᠪ‌ᠠ᠌ / ᠪ‌‍ᠠ / ᠤ᠋‌ᠠ᠌ / ᠪ᠎ᠠ / ᠤ᠋᠎ᠠ (0 teeth: lone B → U and ZWNJ before final Aa promotes to Mvs, #79)
             (
                 &[
                     "\u{182A}\u{200C}\u{1820}\u{180C}",
                     "\u{182A}\u{200C}\u{200D}\u{1820}",
                     "\u{1824}\u{180B}\u{200C}\u{1820}\u{180C}",
+                    "\u{182A}\u{180E}\u{1820}",
+                    "\u{1824}\u{180B}\u{180E}\u{1820}",
                 ],
-                &[U, Zwnj, Aa],
-                "\u{1824}\u{180B}\u{200C}\u{1820}\u{180C}",
+                &[U, Mvs, Aa],
+                "\u{1824}\u{180B}\u{180E}\u{1820}",
             ),
             // ᠠ᠋ᠪ᠋ / ᠣᠠ᠋
             (
@@ -897,7 +900,7 @@ mod tests {
             let zwnj_aa = format!("{bowed}\u{200C}\u{1820}\u{180C}");
             assert_eq!(
                 engine.shape(&zwnj_aa).unwrap(),
-                [lone_unit, Zwnj, Aa],
+                [lone_unit, Mvs, Aa],
                 "engine({unit:?} + ZWNJ + Aa)"
             );
             assert_eq!(
@@ -909,9 +912,9 @@ mod tests {
             let a_bowed_zwj_zwnj_aa =
                 format!("\u{1820}\u{180B}{bowed}\u{200D}\u{200C}\u{1820}\u{180C}");
             let expected_a_bowed: Vec<WrittenUnit> = match unit {
-                B => vec![A, U, Zwnj, Aa],
-                G => vec![A, I, Zwnj, Aa],
-                other => vec![A, other, Zwj, Zwnj, Aa],
+                B => vec![A, U, Mvs, Aa],
+                G => vec![A, I, Mvs, Aa],
+                other => vec![A, other, Zwj, Mvs, Aa],
             };
             assert_eq!(
                 engine.shape(&a_bowed_zwj_zwnj_aa).unwrap(),
@@ -937,9 +940,9 @@ mod tests {
             );
         }
 
-        // B + ZWNJ + ZWJ + a: post_bowed resolves a:fina → Aa; lone B → U and ZWNJ stays.
+        // B + ZWNJ + ZWJ + a: post_bowed resolves a:fina → Aa; lone B → U and ZWNJ promotes to Mvs.
         let b_zwnj_zwj_a = "\u{182A}\u{200C}\u{200D}\u{1820}";
-        assert_eq!(engine.shape(b_zwnj_zwj_a).unwrap(), [U, Zwnj, Aa]);
-        assert_eq!(font.shape(b_zwnj_zwj_a).unwrap(), [U, Zwnj, Aa]);
+        assert_eq!(engine.shape(b_zwnj_zwj_a).unwrap(), [U, Mvs, Aa]);
+        assert_eq!(font.shape(b_zwnj_zwj_a).unwrap(), [U, Mvs, Aa]);
     }
 }

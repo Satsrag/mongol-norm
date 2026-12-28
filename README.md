@@ -171,10 +171,11 @@ output and **4** are always rewritten away:
 - **34 reachable letter units:** `A`, `Aa`, `B`, `C`, `Ch`, `D`, `F`, `G`, `Gx`, `H`, `Hr`, `Hx`,
   `I`, `Ix`, `J`, `K`, `K2`, `L`, `M`, `N`, `O`, `P`, `R`, `Rh`, `S`, `Sh`, `Sz`, `T`, `U`, `Ue`,
   `Ux`, `W`, `Y`, `Z` (the 7 bowed units are `B`, `P`, `F`, `G`, `Gx`, `K`, `K2`).
-- **4 reachable structural control units:** `Mvs` (`U+180E`, with `NNBSP` `U+202F` folded in),
+- **4 reachable structural control units:** `Mvs` (`U+180E`, with `NNBSP` `U+202F` folded in,
+  and surviving interior `Zwnj` before chain-final `Aa` unified into `Mvs`),
   `Nirugu` (`U+180A`, count and order preserved), `Zwj` (`U+200D`, kept only where it changes ink
-  or stands alone), `Zwnj` (`U+200C`, kept where a break changes ink — including the Z-Keep guard
-  between a bowed unit and chain-final `Aa` — or stands alone).
+  or stands alone), `Zwnj` (`U+200C`, kept where a break changes ink — other than interior breaks
+  before chain-final `Aa`, which unify to `Mvs` — or stands alone).
 - **4 never emitted by `shape()`** (unconditionally expanded/replaced by `E1–E9` / `R1–R4`, still
   available in `shape_raw()` / `shape_detailed_raw()`): `B2` (`→ O+Aa`), `Cr` (`→ O+O`),
   `Dd` (`→ O+A`), `Zr` (`→ Hr` / `Hr+Zwj`).
@@ -341,7 +342,7 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # 一行一个词
 `WrittenUnit` 枚举共 **42** 个变体，其中 **38** 个可出现在 `Shaper::shape()` 输出中，**4** 个会被无条件改写：
 
 - **34 个可达字母单元：** `A`、`Aa`、`B`、`C`、`Ch`、`D`、`F`、`G`、`Gx`、`H`、`Hr`、`Hx`、`I`、`Ix`、`J`、`K`、`K2`、`L`、`M`、`N`、`O`、`P`、`R`、`Rh`、`S`、`Sh`、`Sz`、`T`、`U`、`Ue`、`Ux`、`W`、`Y`、`Z`（7 个弓形辅音单元为 `B`、`P`、`F`、`G`、`Gx`、`K`、`K2`）。
-- **4 个可达结构控制符单元：** `Mvs`（`U+180E`，含 `NNBSP` `U+202F` 折叠）、`Nirugu`（`U+180A`，数量与顺序原样保留）、`Zwj`（`U+200D`，仅在改变字形或单独出现时保留）、`Zwnj`（`U+200C`，仅在断点影响字形——含弓形与词尾 `Aa` 之间的 Z-Keep 守卫——或单独出现时保留）。
+- **4 个可达结构控制符单元：** `Mvs`（`U+180E`，含 `NNBSP` `U+202F` 折叠，以及链尾 `Aa` 前保留的词内 `Zwnj` 统一归并）、`Nirugu`（`U+180A`，数量与顺序原样保留）、`Zwj`（`U+200D`，仅在改变字形或单独出现时保留）、`Zwnj`（`U+200C`，仅在断点影响字形且未归并为 `Mvs`，或单独出现时保留）。
 - **4 个永不出现在 `shape()` 中**（经 `E1–E9` / `R1–R4` 全位置改写，仍可见于 `shape_raw()` / `shape_detailed_raw()`）：`B2`（`→ O+Aa`）、`Cr`（`→ O+O`）、`Dd`（`→ O+A`）、`Zr`（`→ Hr` / `Hr+Zwj`）。
 - **`shape()` 中的典型位置禁区：** 无独立 `A:isol`（`→ A+Aa`）、无独立 `B:isol`（`→ U`）、无独立 `G:isol`（`→ I`）、无词尾 `G:fina`（`→ I+Aa`）、无词中 `H:medi`（`→ A+A`）与 `Hx:medi`（`→ N+N`）、弓形单元后不直接（或仅隔 `Zwj+`）紧跟链尾 `Aa:fina`（`→ <bowed>+A+Aa`）。
 

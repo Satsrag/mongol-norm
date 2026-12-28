@@ -1,17 +1,41 @@
 //! Canonical control policy: after compound-unit expansion (`expand`, E1–E9) and pure
 //! single-position cross-unit visual equivalence replacement (`replace`, R1–R4), merge identical
-//! runs, apply the complete ZWJ filter, then scan ZWNJ once (both consulting the unified same-unit
-//! and cross-unit visual equivalence table in [`crate::equivalence`]). Repeat complete rounds
-//! until unchanged. Shared by both shaping backends and all encoders.
+//! runs, apply the complete ZWJ filter, scan ZWNJ once (both consulting the unified same-unit
+//! and cross-unit visual equivalence table in [`crate::equivalence`]), and promote any surviving
+//! interior `Zwnj` immediately before a chain-final `Aa` to `Mvs` (issue #79). Repeat complete
+//! rounds until unchanged. Shared by both shaping backends and all encoders.
 
 use crate::generated::enums::WrittenUnit;
 use crate::redundant_zwj::drop_redundant_zwj_items;
 use crate::redundant_zwnj::drop_redundant_zwnj_items;
 use crate::shaper::UnitItem;
-use WrittenUnit::{Mvs, Zwj, Zwnj};
+use WrittenUnit::{Aa, Mvs, Zwj, Zwnj};
 
 pub(crate) fn canonical_controls(input: &[WrittenUnit]) -> Vec<WrittenUnit> {
     canonical_controls_items(input)
+}
+
+/// Promote every surviving interior `Zwnj` immediately before a chain-final `Aa` (followed by
+/// end-of-word, `Mvs`, or `Zwnj`) to `Mvs`, preserving per-unit metadata via
+/// [`UnitItem::with_unit`].
+///
+/// Standalone leading `[Zwnj, Aa]` is already stripped to `[Aa]` by `drop_redundant_zwnj_items`,
+/// and `index > 0` guarantees a leading `Zwnj` is never turned into `Mvs`. Non-chain-final `Aa`
+/// (`[…, Zwnj, Aa, A]`, `[…, Zwnj, Aa, Nirugu]`, `[…, Zwnj, Aa, Zwj]`) stays untouched.
+fn promote_zwnj_before_final_aa_items<T: UnitItem>(units: &mut [T]) -> bool {
+    let mut changed = false;
+    for index in 1..units.len() {
+        if units[index].unit() == Zwnj
+            && units.get(index + 1).is_some_and(|item| item.unit() == Aa)
+            && units
+                .get(index + 2)
+                .is_none_or(|item| matches!(item.unit(), Mvs | Zwnj))
+        {
+            units[index] = units[index].with_unit(Mvs);
+            changed = true;
+        }
+    }
+    changed
 }
 
 pub(crate) fn canonical_controls_items<T: UnitItem>(input: &[T]) -> Vec<T> {
@@ -23,9 +47,11 @@ pub(crate) fn canonical_controls_items<T: UnitItem>(input: &[T]) -> Vec<T> {
         units.dedup_by(|a, b| a.unit() == b.unit() && matches!(a.unit(), Zwj | Zwnj | Mvs));
         units = drop_redundant_zwj_items(&units);
         units = drop_redundant_zwnj_items(&units);
-        // Every operation only removes units. Equal lengths therefore mean equal sequences;
-        // each changing round strictly decreases the finite number of control units.
-        if units.len() == before {
+        let promoted = promote_zwnj_before_final_aa_items(&mut units);
+        // Every deletion strictly decreases `units.len()`, and promotion strictly decreases the
+        // number of `Zwnj` tokens while preserving length, so `(units.len(), zwnj_count)`
+        // decreases lexicographically on every changing round.
+        if units.len() == before && !promoted {
             return units;
         }
     }
@@ -34,7 +60,7 @@ pub(crate) fn canonical_controls_items<T: UnitItem>(input: &[T]) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use WrittenUnit::{Aa, Nirugu, A, B, I, N, O, P};
+    use WrittenUnit::{Aa, Nirugu, A, B, I, L, N, O, P};
 
     #[test]
     fn complete_rounds_revisit_kept_breaks_and_new_runs() {
@@ -77,6 +103,66 @@ mod tests {
             kept(&[A, N, Zwnj, Zwj, Zwnj, A, A]),
             vec![(A, 0), (N, 1), (Zwnj, 2), (A, 5), (A, 6)]
         );
+        // Zwnj promoted to Mvs before chain-final Aa retains its source token index.
+        assert_eq!(
+            kept(&[A, L, Zwnj, Aa]),
+            vec![(A, 0), (L, 1), (Mvs, 2), (Aa, 3)]
+        );
+        assert_eq!(
+            kept(&[A, L, Zwnj, Zwnj, Aa]),
+            vec![(A, 0), (L, 1), (Mvs, 2), (Aa, 4)]
+        );
+        assert_eq!(kept(&[P, Zwnj, Zwj, Aa]), vec![(P, 0), (Mvs, 1), (Aa, 3)]);
+    }
+
+    #[test]
+    fn zwnj_before_chain_final_aa_promotes_to_mvs_and_respects_boundaries() {
+        use WrittenUnit::{Gx, Hx, F, G, J, K, K2, L, U, W};
+
+        // Surviving interior Zwnj before chain-final Aa promotes to Mvs across all left units.
+        for (input, expected) in [
+            (&[P, Zwnj, Aa][..], &[P, Mvs, Aa][..]),
+            (&[U, Zwnj, Aa][..], &[U, Mvs, Aa][..]),
+            (&[I, Zwnj, Aa][..], &[I, Mvs, Aa][..]),
+            (&[A, L, Zwnj, Aa][..], &[A, L, Mvs, Aa][..]),
+            (&[A, N, Zwnj, Aa][..], &[A, N, Mvs, Aa][..]),
+            (&[A, Hx, Zwnj, Aa][..], &[A, Hx, Mvs, Aa][..]),
+            (&[A, J, Zwnj, Aa][..], &[A, J, Mvs, Aa][..]),
+            (&[A, W, Zwnj, Aa][..], &[A, W, Mvs, Aa][..]),
+            (&[A, F, Zwj, Zwnj, Aa][..], &[A, F, Zwj, Mvs, Aa][..]),
+            (&[A, P, Zwj, Zwnj, Aa][..], &[A, P, Zwj, Mvs, Aa][..]),
+            (&[A, Gx, Zwj, Zwnj, Aa][..], &[A, Gx, Zwj, Mvs, Aa][..]),
+            (&[A, K, Zwj, Zwnj, Aa][..], &[A, K, Zwj, Mvs, Aa][..]),
+            (&[A, K2, Zwj, Zwnj, Aa][..], &[A, K2, Zwj, Mvs, Aa][..]),
+            (&[A, B, Zwj, Zwnj, Aa][..], &[A, U, Mvs, Aa][..]),
+            (&[A, G, Zwj, Zwnj, Aa][..], &[A, I, Mvs, Aa][..]),
+            // Zwnj + Zwj + Aa drops Zwj first, then promotes Zwnj → Mvs.
+            (&[P, Zwnj, Zwj, Aa][..], &[P, Mvs, Aa][..]),
+            (&[A, L, Zwnj, Zwj, Aa][..], &[A, L, Mvs, Aa][..]),
+            // Chained breaks: Aa followed by Zwnj or Mvs is chain-final.
+            (
+                &[A, L, Zwnj, Aa, Zwnj, Aa][..],
+                &[A, L, Mvs, Aa, Mvs, Aa][..],
+            ),
+            (&[P, Zwnj, Aa, Zwnj, I][..], &[P, Mvs, Aa, Zwnj, I][..]),
+            (&[P, Zwnj, Aa, Mvs, A][..], &[P, Mvs, Aa, Mvs, A][..]),
+            // Standalone leading [Zwnj, Aa] drops Zwnj → [Aa], never [Mvs, Aa].
+            (&[Zwnj, Aa][..], &[Aa][..]),
+            (&[Zwnj, Zwnj, Aa][..], &[Aa][..]),
+            (&[Zwnj, Zwj, Aa][..], &[Aa][..]),
+            // Non-chain-final Aa stays untouched.
+            (&[A, L, Zwnj, Aa, A][..], &[A, L, Zwnj, Aa, A][..]),
+            (&[A, L, Zwnj, Aa, Nirugu][..], &[A, L, Zwnj, Aa, Nirugu][..]),
+            (&[A, L, Zwnj, Aa, Zwj][..], &[A, L, Zwnj, Aa, Zwj][..]),
+            // Non-bowed isol consonant drops Zwnj before promotion runs.
+            (&[N, Zwnj, Aa][..], &[N, Aa][..]),
+            // O:fina drops Zwnj via FINA_MEDI before promotion runs.
+            (&[A, O, Zwnj, Aa][..], &[A, O, Aa][..]),
+        ] {
+            let actual = canonical_controls(input);
+            assert_eq!(actual, expected, "{input:?}");
+            assert_eq!(canonical_controls(&actual), actual, "idempotent {input:?}");
+        }
     }
 
     #[test]

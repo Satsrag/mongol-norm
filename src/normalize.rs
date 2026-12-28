@@ -575,12 +575,13 @@ impl Shaper {
     /// `shape(x) == shape(y)` ⟹ `normalize(x) == normalize(y)`, and
     /// `shape(normalize(x)) == shape(x)`.
     ///
-    /// Redundant `Zwj` and `Zwnj` controls are removed (keeping tooth-preventing `Zwnj` in
-    /// `<bowed> + Zwnj + Aa:fina` and lone `[Zwj]` / `[Zwnj]`), consecutive identical
-    /// `Zwj`/`Zwnj`/`Mvs` runs are merged, and every `Nirugu` is preserved. After chain-tail
-    /// contraction (`C1–C4`), the canonical target shape is encoded independently on each side of
-    /// every surviving `Zwnj`, so each output segment preserves its target shape on its own.
-    /// Letters and FVS may be rewritten to their FVS-pinned canonical forms.
+    /// Redundant `Zwj` and `Zwnj` controls are removed (protecting tooth-preventing breaks in
+    /// `<bowed> + Zwnj + Aa:fina` via Z-Keep and preserving lone `[Zwj]` / `[Zwnj]`), consecutive
+    /// identical `Zwj`/`Zwnj`/`Mvs` runs are merged, surviving interior `Zwnj` before chain-final
+    /// `Aa` is unified to `Mvs`, and every `Nirugu` is preserved. After chain-tail contraction
+    /// (`C1–C5`), the canonical target shape is encoded independently on each side of every
+    /// surviving `Zwnj`, so each output segment preserves its target shape on its own. Letters
+    /// and FVS may be rewritten to their FVS-pinned canonical forms.
     ///
     /// Strict (the Python default): an uncovered shape is [`Error::NormalizationFallback`].
     /// Errors with [`Error::NonMongolianChar`] on mixed-script input — see

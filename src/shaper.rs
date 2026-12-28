@@ -529,7 +529,9 @@ impl Shaper {
     /// are unchanged or visually equivalent (including cross-unit `U:isol/fina → B:init/medi` and
     /// `I:isol/fina → G:init/medi`), while keeping a break between a bowed unit (or a unit that
     /// would rewrite into one) and a chain-final `Aa` (so it never triggers the tooth-bearing
-    /// `<bowed> + Aa:fina` ligature). Surviving [`WrittenUnit::Zwnj`] units remain segment edges.
+    /// `<bowed> + Aa:fina` ligature), and promoting every surviving interior `Zwnj` immediately
+    /// before chain-final `Aa` to [`WrittenUnit::Mvs`] (unifying `…+Zwnj+Aa` with `…+Mvs+Aa`,
+    /// issue #79). Remaining [`WrittenUnit::Zwnj`] units stay segment edges.
     ///
     /// Nine 1→2 compound-unit expansion rules (`E1–E9`) unify `Dd` (both positions), medial `H`,
     /// medial `Hx`, `Cr` (all positions), final `G` (including lone `Zwj + G`), `B2` (all
@@ -567,9 +569,10 @@ impl Shaper {
     /// pure single-position cross-unit visual equivalence replacement (`replace`, R1–R4:
     /// `B:isol → U`, `G:isol → I`, `Zr:isol/init/medi → Hr`, `Zr:fina → Hr Zwj`), and control
     /// canonicalization (`canonical_controls`: consecutive identical `Zwj` / `Zwnj` / `Mvs` runs
-    /// merge and redundant `Zwj` / `Zwnj` controls are dropped until stable using the unified
-    /// same-unit and cross-unit visual equivalence table). The transform is idempotent, and an
-    /// empty slice returns an empty `Vec`.
+    /// merge, redundant `Zwj` / `Zwnj` controls are dropped using the unified same-unit and
+    /// cross-unit visual equivalence table, and surviving interior `Zwnj` before chain-final `Aa`
+    /// promotes to `Mvs` until stable). The transform is idempotent, and an empty slice returns
+    /// an empty `Vec`.
     pub fn canonical_units(&self, units: &[WrittenUnit]) -> Vec<WrittenUnit> {
         canonical_units(units)
     }
