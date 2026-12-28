@@ -166,7 +166,10 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # one word per line
 ### Written units (`shape()` output)
 
 `WrittenUnit` defines **42** variants in total, of which **38** can appear in `Shaper::shape()`
-output and **4** are always rewritten away:
+output (**34** letter units across **87** canonical positioned forms, plus **4** structural
+controls) and **4** are always rewritten away:
+
+![Canonical written units emitted by Shaper::shape()](assets/written-units.svg)
 
 - **34 reachable letter units:** `A`, `Aa`, `B`, `C`, `Ch`, `D`, `F`, `G`, `Gx`, `H`, `Hr`, `Hx`,
   `I`, `Ix`, `J`, `K`, `K2`, `L`, `M`, `N`, `O`, `P`, `R`, `Rh`, `S`, `Sh`, `Sz`, `T`, `U`, `Ue`,
@@ -337,9 +340,11 @@ mongol-norm normalize --batch -i words.txt -o keys.txt   # 一行一个词
 [Python 文档](https://github.com/Satsrag/mongol-norm/blob/main/python/README.pypi.md)；`mongol-norm --help`
 列出全部参数。
 
-### 书写单元速查（`shape()` 输出）
+### 书写单元（`shape()` 输出）
 
-`WrittenUnit` 枚举共 **42** 个变体，其中 **38** 个可出现在 `Shaper::shape()` 输出中，**4** 个会被无条件改写：
+`WrittenUnit` 枚举共 **42** 个变体，其中 **38** 个可出现在 `Shaper::shape()` 输出中（**34** 个字母单元、共 **87** 个规范位置字形，另加 **4** 个结构控制符），**4** 个会被无条件改写：
+
+![Shaper::shape() 输出的规范书写单元字形表](assets/written-units.svg)
 
 - **34 个可达字母单元：** `A`、`Aa`、`B`、`C`、`Ch`、`D`、`F`、`G`、`Gx`、`H`、`Hr`、`Hx`、`I`、`Ix`、`J`、`K`、`K2`、`L`、`M`、`N`、`O`、`P`、`R`、`Rh`、`S`、`Sh`、`Sz`、`T`、`U`、`Ue`、`Ux`、`W`、`Y`、`Z`（7 个弓形辅音单元为 `B`、`P`、`F`、`G`、`Gx`、`K`、`K2`）。
 - **4 个可达结构控制符单元：** `Mvs`（`U+180E`，含 `NNBSP` `U+202F` 折叠，以及链尾 `Aa` 前保留的词内 `Zwnj` 统一归并）、`Nirugu`（`U+180A`，数量与顺序原样保留）、`Zwj`（`U+200D`，仅在改变字形或单独出现时保留）、`Zwnj`（`U+200C`，仅在断点影响字形且未归并为 `Mvs`，或单独出现时保留）。

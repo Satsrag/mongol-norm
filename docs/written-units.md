@@ -77,6 +77,8 @@ Canonical Unicode text ─────────────────► no
 
 ## Reachable letter units in `Shaper::shape()` (34)
 
+![Canonical written units emitted by Shaper::shape()](../assets/written-units.svg)
+
 ### Position definitions and key exclusions
 
 The table below distinguishes two position concepts:
