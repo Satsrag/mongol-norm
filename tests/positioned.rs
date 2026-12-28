@@ -1467,7 +1467,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 rec(WrittenUnit::Nirugu, UnitPosition::Control),
             ],
             &[WrittenUnit::I, WrittenUnit::Zwnj, WrittenUnit::Nirugu],
-            "\u{1822}\u{180B}\u{200C}\u{180A}",
+            "\u{182D}\u{180C}\u{180A}",
         ),
         (
             &[
@@ -1483,7 +1483,7 @@ fn test_synthesizes_zwnj_across_nirugu_boundaries() {
                 rec(WrittenUnit::Nirugu, UnitPosition::Control),
             ],
             &[WrittenUnit::U, WrittenUnit::Zwnj, WrittenUnit::Nirugu],
-            "\u{1824}\u{180B}\u{200C}\u{180A}",
+            "\u{182A}\u{180A}",
         ),
         (
             &[

@@ -11,7 +11,7 @@
 //!    long curved tail).
 
 use mongol_norm::{Locale, PositionedWrittenUnit, Shaper, UnitPosition, WrittenUnit};
-use WrittenUnit::{Aa, Hr, Mvs, Nirugu, Zr, Zwj, Zwnj, A, B, G, I, L, N, O, U};
+use WrittenUnit::{Aa, Hr, Mvs, Nirugu, Zr, Zwj, Zwnj, A, B, G, I, L, N, O, S, U};
 
 fn shaper() -> Shaper {
     Shaper::new(Locale::Mng)
@@ -271,7 +271,7 @@ fn medial_and_final_zr_merge_into_hr_while_isol_and_init_stay_zr() {
             &[A, A, Mvs, Hr][..],
             "\u{1820}\u{180B}\u{1820}\u{180C}\u{180E}\u{1841}",
         ),
-        // Hr is in ISOL_TO_INIT and INIT_TO_MEDI, and OUT of ISOL_TO_FINA / FINA_TO_MEDI:
+        // Hr is in ISOL_INIT and INIT_MEDI, and OUT of ISOL_FINA / FINA_MEDI:
         (
             "\u{1828}\u{200C}\u{1841}",
             &[N, Zwnj, Hr][..],
@@ -642,4 +642,79 @@ fn font_shaper_matches_rule_engine_on_all_cross_unit_cases() {
         assert_eq!(detailed_flat, e, "shape_detailed({word:?})");
         assert_eq!(engine.trace(word).unwrap().shape, e, "trace({word:?})");
     }
+}
+
+#[test]
+fn cross_unit_zwj_and_zwnj_rewrites_z_keep_and_sourced_attribution() {
+    let s = shaper();
+
+    // All 4 cross-unit ZWJ drops: B:init→U:isol, B:medi→U:fina, G:init→I:isol, G:medi→I:fina.
+    for &(input, expected) in &[
+        (&[B, Zwj][..], &[U][..]),
+        (&[Zwj, B, Zwj][..], &[U][..]),
+        (&[A, B, Zwj][..], &[A, U][..]),
+        (&[Nirugu, B, Zwj][..], &[Nirugu, U][..]),
+        (&[G, Zwj][..], &[I][..]),
+        (&[Zwj, G, Zwj][..], &[I][..]),
+        (&[A, G, Zwj][..], &[A, I][..]),
+        (&[Nirugu, G, Zwj][..], &[Nirugu, I][..]),
+        // Preserved unchanged: tailed B:fina, U+Zwj, A+U+Zwj, diagonal-shin I+Zwj, A+I+Zwj.
+        (&[Zwj, B][..], &[Zwj, B][..]),
+        (&[U, Zwj][..], &[U, Zwj][..]),
+        (&[A, U, Zwj][..], &[A, U, Zwj][..]),
+        (&[I, Zwj][..], &[I, Zwj][..]),
+        (&[A, I, Zwj][..], &[A, I, Zwj][..]),
+    ] {
+        assert_eq!(s.canonical_units(input), expected, "zwj({input:?})");
+    }
+
+    // All 4 cross-unit ZWNJ drops: U:isol→B:init, U:fina→B:medi, I:isol→G:init, I:fina→G:medi.
+    for &(input, expected) in &[
+        (&[U, Zwnj, Nirugu][..], &[B, Nirugu][..]),
+        (&[B, Zwnj, Nirugu][..], &[B, Nirugu][..]),
+        (&[U, Zwnj, S, A][..], &[B, S, A][..]),
+        (&[U, Zwnj, U][..], &[B, U][..]),
+        (&[A, U, Zwnj, Nirugu][..], &[A, B, Nirugu][..]),
+        (&[A, U, Zwnj, S, A][..], &[A, B, S, A][..]),
+        (&[A, U, Zwnj, B][..], &[A, B, U][..]),
+        (&[I, Zwnj, Nirugu][..], &[G, Nirugu][..]),
+        (&[G, Zwnj, Nirugu][..], &[G, Nirugu][..]),
+        (&[I, Zwnj, S, A][..], &[G, S, A][..]),
+        (&[I, Zwnj, I][..], &[G, I][..]),
+        (&[A, I, Zwnj, Nirugu][..], &[A, G, Nirugu][..]),
+        (&[A, I, Zwnj, S, A][..], &[A, G, S, A][..]),
+        // Non-rewriting / preserved ZWNJ cases.
+        (&[I, Zwj, Zwnj, Nirugu][..], &[I, Nirugu][..]),
+        (&[A, B, Zwnj, Nirugu][..], &[A, B, Zwnj, Nirugu][..]),
+        (&[U, Zwnj, Mvs, A][..], &[U, Mvs, A, Aa][..]),
+        // Z-Keep guard on cross-unit bowl/bow targets before chain-final Aa.
+        (&[U, Zwnj, Aa][..], &[U, Zwnj, Aa][..]),
+        (&[A, U, Zwnj, Aa][..], &[A, U, Zwnj, Aa][..]),
+        (&[I, Zwnj, Aa][..], &[I, Zwnj, Aa][..]),
+        (&[A, I, Zwnj, Aa][..], &[A, I, Zwnj, Aa][..]),
+        (&[U, Zwnj, Zwj, Aa][..], &[U, Zwnj, Aa][..]),
+        (&[I, Zwnj, Zwj, Aa][..], &[I, Zwnj, Aa][..]),
+    ] {
+        assert_eq!(s.canonical_units(input), expected, "zwnj({input:?})");
+    }
+
+    // Per-token attribution (SourcedUnit) stays anchored to the originating letter token across
+    // cross-unit ZWJ and ZWNJ rewrites.
+    let detail_zwj = s.shape_detailed("\u{1820}\u{182A}\u{200D}").unwrap();
+    let groups_zwj: Vec<&[WrittenUnit]> = detail_zwj.iter().map(|d| d.written.as_slice()).collect();
+    assert_eq!(groups_zwj, vec![&[A, A][..], &[U][..], &[][..]]);
+
+    let detail_zwnj = s
+        .shape_detailed("\u{1824}\u{180B}\u{200C}\u{180A}")
+        .unwrap();
+    let groups_zwnj: Vec<&[WrittenUnit]> =
+        detail_zwnj.iter().map(|d| d.written.as_slice()).collect();
+    assert_eq!(groups_zwnj, vec![&[B][..], &[][..], &[Nirugu][..]]);
+
+    let detail_i_zwnj = s
+        .shape_detailed("\u{1822}\u{180B}\u{200C}\u{180A}")
+        .unwrap();
+    let groups_i_zwnj: Vec<&[WrittenUnit]> =
+        detail_i_zwnj.iter().map(|d| d.written.as_slice()).collect();
+    assert_eq!(groups_i_zwnj, vec![&[G][..], &[][..], &[Nirugu][..]]);
 }

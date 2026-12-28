@@ -403,7 +403,7 @@ fn test_step2_g_h_before_mvs_and_isolated_a_e_take_no_gender() {
         &mgl("a g nirugu mvs a"),
         &["A", "A", "G", "Nirugu", "Mvs", "Aa"],
     );
-    assert_shape(&mgl("a h zwj mvs a"), &["A", "A", "G", "Zwj", "Mvs", "Aa"]);
+    assert_shape(&mgl("a h zwj mvs a"), &["A", "A", "I", "Mvs", "Aa"]);
     // Controls: III.2c's onset, and the gender before an MVS and a consonant or at the word end.
     assert_shape(&mgl("a g mvs a"), &["A", "A", "Hx", "Mvs", "Aa"]);
     assert_shape(&mgl("a g mvs n"), &["A", "A", "H", "Mvs", "N"]);

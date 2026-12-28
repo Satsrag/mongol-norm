@@ -2,7 +2,7 @@
 
 Authoritative reference for every variant of the [`WrittenUnit`](../src/generated/enums.rs) enum in **mongol-norm** (Hudum / Traditional Mongolian, `Locale::Mng`, canonical policy `mng-canonical/7`).
 
-A **written unit** is an opaque Hudum glyph-form identifier (serialized as a PascalCase contract string via `WrittenUnit::as_str()` in Rust, `str` in Python, and `+`-joined strings in the CLI). `Shaper::shape()` maps a Mongolian word to its **canonical written-unit sequence**: a four-step visual-equivalence fingerprint of the visible word (`expand(E1–E9) → drop_redundant_zwj → replace(R1–R4) → canonical_controls`).
+A **written unit** is an opaque Hudum glyph-form identifier (serialized as a PascalCase contract string via `WrittenUnit::as_str()` in Rust, `str` in Python, and `+`-joined strings in the CLI). `Shaper::shape()` maps a Mongolian word to its **canonical written-unit sequence**: a three-step visual-equivalence fingerprint of the visible word (`expand(E1–E9) → replace(R1–R4) → canonical_controls`).
 
 > **Annotation convention:** Wherever a Mongolian example below contains invisible control characters (`MVS`, `NNBSP`, `ZWJ`, `ZWNJ`) or Free Variation Selectors (`FVS1–4`), its nominal character sequence is given in lowercase `[alias, ...]` notation — for example `‍ᠭ᠌` `[zwj, g, fvs2]`.
 
@@ -36,7 +36,7 @@ These exact sets and every witness word in the tables below are verified automat
 
 ## Unit flow across APIs
 
-Shaping and normalization share the same rule modules (`src/duplicates.rs`, `src/replace.rs`, `src/controls.rs`), while keeping shaping passes and normalization contraction strictly separated:
+Shaping and normalization share the same rule modules (`src/duplicates.rs`, `src/replace.rs`, `src/equivalence.rs`, `src/controls.rs`), while keeping shaping passes and normalization contraction strictly separated:
 
 ```text
 Nominal Unicode text
@@ -45,9 +45,8 @@ Nominal Unicode text
 Raw written units ──────────────────────► shape_raw() / shape_detailed_raw() / trace().written_by_token
   │                                       (all 42 WrittenUnit variants possible; all raw controls kept)
   ▼ 1. expand  (E1–E9, src/duplicates.rs — pure 1→2 compound-unit expansion)
-  ▼ 2. drop_redundant_zwj (src/redundant_zwj.rs — dedup Zwj + redundant ZWJ drop to fixed point)
-  ▼ 3. replace (R1–R4, src/replace.rs — pure single-position cross-unit replacement)
-  ▼ 4. canonical_controls (src/controls.rs — full control-only dedup + ZWJ/ZWNJ drop w/ Z-Keep)
+  ▼ 2. replace (R1–R4, src/replace.rs — pure single-position cross-unit replacement)
+  ▼ 3. canonical_controls (src/controls.rs — dedup + ZWJ/ZWNJ drop via src/equivalence.rs + Z-Keep)
 Canonical shape ────────────────────────► shape() / shape_str() / shape_detailed() / trace().shape
   │                                       FontShaper::shape() / canonical_units() / canonical_positioned_units()
   │                                       (38 reachable variants only; never B2, Cr, Dd, Zr)
@@ -154,12 +153,12 @@ The table below distinguishes two position concepts:
 
 - **`Mvs`**: Acts as both a joining boundary and a context barrier for vowel harmony / gender markers (except MVS-specific chachlag and particle rules). `U+202F` (NNBSP) is folded to `Mvs` at tokenization. Consecutive `Mvs` runs collapse to a single `Mvs` (`Mvs+Zwnj+Mvs → Mvs`).
 - **`Nirugu`**: Supplies cursive joining on both sides without blocking context rules. Because `Nirugu` already joins, any `Zwj` directly adjacent to `Nirugu` is dropped. `Nirugu` itself is never dropped or merged.
-- **`Zwj`**: Always dropped next to `Nirugu`, between two letter units (interior of a segment), or when surrounded only by boundaries (`start`/`end`/`Mvs`/`Zwnj`, unless `[Zwj]` is the entire shape). At a segment edge next to a letter `U`, `Zwj` is dropped iff `U` belongs to the matching reviewed Hudum table in [`src/redundant_zwj.rs`](../src/redundant_zwj.rs):
-  - Segment-initial before `U` + more (`medi → init`, `MEDI_TO_INIT`, 21 units): `B C Ch D F G Gx Hr I K K2 O P R Rh S Sh T W Y Z`.
-  - Segment-initial before lone `U` (`fina → isol`, `FINA_TO_ISOL`, 3 units): `Aa I U`.
-  - Segment-final after more + `U` (`medi → fina`, `MEDI_TO_FINA`, 1 unit): `O`.
-  - Segment-final after lone `U` (`init → isol`, `INIT_TO_ISOL`, 24 units): `B C Ch D F G Gx H Hr Hx K K2 L M N P R Rh S Sh T W Y Z` (includes `B` and `G` so Step 2 strips lone `Zwj` around `B`/`G` before Step 3 `replace` maps `B:isol → U` and `G:isol → I`; `redundant_zwnj::ISOL_TO_INIT` intentionally omits `B` and `G` because `replace` runs before Step 4 `drop_zwnj`).
-- **`Zwnj`**: Breaks the joining chain like `Mvs` while remaining transparent to UTN #57 context rules. Dropped next to `Mvs`, at word start/end (except lone `[Zwnj]`), between joiners, or when every affected immediate letter neighbor stays equivalent under the 4 reviewed tables in [`src/redundant_zwnj.rs`](../src/redundant_zwnj.rs) (`INIT_TO_MEDI`, `FINA_TO_MEDI`, `ISOL_TO_FINA`, `ISOL_TO_INIT`). **Never dropped** when the **Z-Keep guard** matches: skipping any adjacent `Zwj*`, left is `<bowed>` (`B P F G Gx K K2`) and right is a chain-final `Aa` (followed by end-of-word, `Mvs`, or `Zwnj`), because removing it would trigger the tooth-forming `<bowed>+Aa:fina` ligature (`ᠫ‌ᠠ᠌` `[p, zwnj, a, fvs2]` stays `P+Zwnj+Aa`, and `ᠪ‌ᠠ᠌` `[b, zwnj, a, fvs2]` becomes `U+Zwnj+Aa`).
+- **`Zwj`**: Always dropped next to `Nirugu`, between two letter units (interior of a segment), or when surrounded only by boundaries (`start`/`end`/`Mvs`/`Zwnj`, unless `[Zwj]` is the entire shape). At a segment edge next to a letter `U`, `Zwj` is dropped iff `equivalent_unit(U, from, to)` in [`src/equivalence.rs`](../src/equivalence.rs) returns `Some(target)` (rewriting `U → target` when cross-unit):
+  - Segment-initial before `U` + more (`medi → init`, `INIT_MEDI`, 21 units): `B C Ch D F G Gx Hr I K K2 O P R Rh S Sh T W Y Z`.
+  - Segment-initial before lone `U` (`fina → isol`, `ISOL_FINA`, 3 units): `Aa I U`.
+  - Segment-final after more + `U` (`medi → fina`, `FINA_MEDI`, 1 same-unit + 2 cross-unit): `O` (plus cross-unit `B:medi → U:fina`, `G:medi → I:fina`).
+  - Segment-final after lone `U` (`init → isol`, `ISOL_INIT`, 22 same-unit + 2 cross-unit): `C Ch D F Gx H Hr Hx K K2 L M N P R Rh S Sh T W Y Z` (plus cross-unit `B:init → U:isol`, `G:init → I:isol`).
+- **`Zwnj`**: Breaks the joining chain like `Mvs` while remaining transparent to UTN #57 context rules. Dropped next to `Mvs`, at word start/end (except lone `[Zwnj]`), between joiners, or when every affected immediate letter neighbor succeeds in `equivalent_unit(unit, from, to)` in [`src/equivalence.rs`](../src/equivalence.rs) (sharing `INIT_MEDI`, `FINA_MEDI`, `ISOL_FINA`, `ISOL_INIT`, and `CROSS_UNIT_CLASSES`, rewriting `U→B` and `I→G` when dropping `Zwnj`). **Never dropped** when the **Z-Keep guard** matches: skipping any adjacent `Zwj*`, right is a chain-final `Aa` (followed by end-of-word, `Mvs`, or `Zwnj`) and the effective left unit is `<bowed>` (`B P F G Gx K K2`) — either already bowed or rewriting into `B`/`G` via `CROSS_UNIT_CLASSES` (`ᠫ‌ᠠ᠌` `[p, zwnj, a, fvs2]` stays `P+Zwnj+Aa`, and `ᠪ‌ᠠ᠌` / `ᠤ᠋‌ᠠ᠌` stay `U+Zwnj+Aa`).
 
 See [`docs/internals.md`](internals.md#control-character-post-processing) for the complete control-policy loop and edge-case walkthroughs.
 
@@ -180,7 +179,7 @@ Exactly **4** variants of `WrittenUnit` exist in the enum and in `MNG.json` / `M
 
 ## Compound expansion (`E1–E9`), cross-unit replacement (`R1–R4`), and normalization contraction (`C1–C5`)
 
-Shaping runs a clean four-step pipeline across [`src/duplicates.rs`](../src/duplicates.rs), [`src/controls.rs`](../src/controls.rs), and [`src/replace.rs`](../src/replace.rs):
+Shaping runs a clean three-step pipeline across [`src/duplicates.rs`](../src/duplicates.rs), [`src/replace.rs`](../src/replace.rs), [`src/equivalence.rs`](../src/equivalence.rs), and [`src/controls.rs`](../src/controls.rs):
 
 - **Step 1 — Compound expansion (`expand`, E1–E9, `src/duplicates.rs`)** (pure 1→2):
   - **E1–E2** `Dd` → `O+A` (eliminates `Dd` completely)
@@ -191,15 +190,13 @@ Shaping runs a clean four-step pipeline across [`src/duplicates.rs`](../src/dupl
   - **E7** `B2` → `O+Aa` (unconditional, including lone `Zwj+B2` → `Zwj+O+Aa` → `O+Aa`)
   - **E8** `<bowed> [Zwj*] Aa:fina` → `<bowed> [Zwj*] A+Aa` (for `<bowed> ∈ {B, P, F, G, Gx, K, K2}`, never crossing `Nirugu`/`Mvs`/`Zwnj`)
   - **E9** `A:isol` → `A+Aa` (standalone `A` with no adjacent joiner)
-- **Step 2 — Pre-replacement ZWJ stripping (`drop_redundant_zwj`, `src/redundant_zwj.rs`)**:
-  - Deduplicates consecutive `Zwj` runs and drops redundant `Zwj` controls to fixed point (no `Zwnj` dropping and no `Mvs`/`Zwnj` merging). Because `B, G ∈ INIT_TO_ISOL ∩ MEDI_TO_INIT`, lone `[B, Zwj+]` / `[Zwj+, B, Zwj+]` fold to `[B]` and `[G, Zwj+]` / `[Zwj+, G, Zwj+]` fold to `[G]`.
-- **Step 3 — Pure single-position replacement (`replace`, R1–R4, `src/replace.rs`)** (unidirectional, zero `Zwj` deletion):
-  - **R1** `B:isol` → `U` (unifies `U:isol | B:init | B:medi | U:fina`; keeps joined `B:init`/`B:medi` and tailed `B:fina` `[Zwj, B]`)
-  - **R2** `G:isol` → `I` (unifies `I:isol | G:init | G:medi | I:fina`; keeps joined `G:init`/`G:medi` as `G` and `[I, Zwj]` untouched)
+- **Step 2 — Pure single-position replacement (`replace`, R1–R4, `src/replace.rs`)** (unidirectional, zero `Zwj` deletion):
+  - **R1** `B:isol` → `U` (unifies `U:isol | B:init | B:medi | U:fina`; Step 3 also folds `B+Zwj`/`Zwj+B+Zwj` → `U` and `A+B+Zwj` → `A+U`, keeping joined `B:init`/`B:medi` and tailed `B:fina` `[Zwj, B]`)
+  - **R2** `G:isol` → `I` (unifies `I:isol | G:init | G:medi | I:fina`; Step 3 also folds `G+Zwj`/`Zwj+G+Zwj` → `I` and `A+G+Zwj` → `A+I`, keeping joined `G:init`/`G:medi` as `G` and diagonal-shin `[I, Zwj]` untouched)
   - **R3** `Zr` at `isol` / `init` / `medi` → `Hr`
-  - **R4** `Zr` at `fina` → `Hr+Zwj` (medial short hook, distinct from long-tailed `Hr:fina`; lone `Zwj+Zr → Zwj+Hr+Zwj` then folds cleanly to `Hr` in Step 4 via pure ZWJ drop)
-- **Step 4 — Full control canonicalization (`canonical_controls`, `src/controls.rs`)**:
-  - Repeats `merge_runs → drop_zwj → drop_zwnj` (with Z-Keep ligature guard) until unchanged.
+  - **R4** `Zr` at `fina` → `Hr+Zwj` (medial short hook, distinct from long-tailed `Hr:fina`; lone `Zwj+Zr → Zwj+Hr+Zwj` then folds cleanly to `Hr` in Step 3 via `Hr ∈ INIT_MEDI ∩ ISOL_INIT`)
+- **Step 3 — Control canonicalization (`canonical_controls`, `src/controls.rs`)**:
+  - Repeats `merge_runs → drop_zwj → drop_zwnj` (consulting the single shared `equivalent_unit` in `src/equivalence.rs` with cross-unit `U↔B`/`I↔G` rewrites and the Z-Keep ligature guard) until unchanged.
 - **Normalization contraction (`contract`, C1–C5, `src/duplicates.rs`)** runs *only* inside `src/normalize.rs` right before `MNG.normalize.json` lookup (never in `shape()`):
   - **C1** standalone `A+Aa` → `A:isol`
   - **C2** `<bowed>+A+Aa` (chain-final, same chain) → `<bowed>+Aa:fina`

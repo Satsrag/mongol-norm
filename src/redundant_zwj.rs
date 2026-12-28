@@ -59,43 +59,25 @@
 //! (`B:init` ≡ `B:isol`). Applying the filter to its own output changes nothing, which is what
 //! `normalize`'s verification (`shape(candidate) == target`) relies on.
 
+use crate::equivalence::equivalent_unit;
 use crate::generated::enums::WrittenUnit;
 use crate::shaper::UnitItem;
+use crate::tables::Position;
 
-use WrittenUnit::{
-    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zwj, Zwnj, B, C, D, F, G, H, I, K, K2, L, M, N, O, P,
-    R, S, T, U, W, Y, Z,
-};
-
-/// Segment-initial `Zwj U X…` → `U X…` (`U:medi` → `U:init`); at the start of the word or after an MVS/ZWNJ.
-pub(crate) const MEDI_TO_INIT: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, Hr, I, K, K2, O, P, R, Rh, S, Sh, T, W, Y, Z,
-];
-
-/// Segment-initial `Zwj U` with `U` alone in its segment → `U` (`U:fina` → `U:isol`).
-pub(crate) const FINA_TO_ISOL: &[WrittenUnit] = &[Aa, I, U];
-
-/// Segment-final `…X U Zwj` → `…X U` (`U:medi` → `U:fina`); at the end of the word or before an MVS/ZWNJ.
-pub(crate) const MEDI_TO_FINA: &[WrittenUnit] = &[O];
-
-/// Segment-final `U Zwj` with `U` alone in its segment → `U` (`U:init` → `U:isol`).
-///
-/// Includes `B` and `G` so Step 2 (`drop_redundant_zwj`, before `replace`) collapses lone
-/// `[B, Zwj]` / `[Zwj, B, Zwj]` → `[B]` and `[G, Zwj]` / `[Zwj, G, Zwj]` → `[G]`, allowing Step 3
-/// (`replace`, R1–R2) to stay a pure `(unit, Position::Isol)` rewrite (`B:isol → U`, `G:isol → I`).
-/// By contrast, `redundant_zwnj::ISOL_TO_INIT` intentionally omits `B` and `G` because `replace`
-/// has already rewritten `B:isol`/`G:isol` to `U`/`I` (which are not in `ISOL_TO_INIT`) before
-/// `drop_zwnj` runs in Step 4.
-pub(crate) const INIT_TO_ISOL: &[WrittenUnit] = &[
-    B, C, Ch, D, F, G, Gx, H, Hr, Hx, K, K2, L, M, N, P, R, Rh, S, Sh, T, W, Y, Z,
-];
+use WrittenUnit::{Mvs, Nirugu, Zwj, Zwnj};
 
 /// Remove every redundant `Zwj` from a written-unit sequence (see the module docs).
+#[cfg(test)]
 pub(crate) fn drop_redundant_zwj(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
     drop_redundant_zwj_items(shape)
 }
 
 /// Remove every redundant `Zwj` while preserving any per-unit metadata carried by `T`.
+///
+/// When dropping an edge `Zwj` preserves the ink via a cross-unit equivalence in
+/// [`crate::equivalence::CROSS_UNIT_CLASSES`] (`B:init → U:isol`, `B:medi → U:fina`,
+/// `G:init → I:isol`, `G:medi → I:fina`), the adjacent unit is rewritten via
+/// [`UnitItem::with_unit`] before the `Zwj` is removed, preserving its source token index.
 pub(crate) fn drop_redundant_zwj_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
     let mut units: Vec<T> = Vec::with_capacity(shape.len());
     for &item in shape {
@@ -108,16 +90,29 @@ pub(crate) fn drop_redundant_zwj_items<T: UnitItem>(shape: &[T]) -> Vec<T> {
         let before = units.len();
         let mut index = 0;
         while index < units.len() {
-            if units[index].unit() == Zwj && is_redundant(&units, index) {
-                units.remove(index);
-            } else {
-                index += 1;
+            if units[index].unit() == Zwj {
+                if let Some(action) = check_redundant(&units, index) {
+                    if let ZwjDrop::RewriteAndDrop { neighbor, target } = action {
+                        units[neighbor] = units[neighbor].with_unit(target);
+                    }
+                    units.remove(index);
+                    continue;
+                }
             }
+            index += 1;
         }
         if units.len() == before {
             return units;
         }
     }
+}
+
+enum ZwjDrop {
+    DropOnly,
+    RewriteAndDrop {
+        neighbor: usize,
+        target: WrittenUnit,
+    },
 }
 
 fn is_letter(unit: WrittenUnit) -> bool {
@@ -129,40 +124,67 @@ fn is_edge(unit: WrittenUnit) -> bool {
     matches!(unit, Mvs | Zwnj)
 }
 
-/// Is the `Zwj` at `units[index]` redundant? `units` holds no repeated `Zwj`.
-fn is_redundant<T: UnitItem>(units: &[T], index: usize) -> bool {
+/// Check whether the `Zwj` at `units[index]` is redundant (and whether dropping it requires a
+/// cross-unit rewrite of its adjacent letter). `units` holds no repeated `Zwj`.
+fn check_redundant<T: UnitItem>(units: &[T], index: usize) -> Option<ZwjDrop> {
     let prev = index.checked_sub(1).map(|i| units[i].unit());
     let next = units.get(index + 1).map(|item| item.unit());
     match (prev, next) {
-        (Some(Nirugu), _) | (_, Some(Nirugu)) => true,
-        (Some(p), Some(n)) if is_letter(p) && is_letter(n) => true,
+        (Some(Nirugu), _) | (_, Some(Nirugu)) => Some(ZwjDrop::DropOnly),
+        (Some(p), Some(n)) if is_letter(p) && is_letter(n) => Some(ZwjDrop::DropOnly),
         (None | Some(Mvs | Zwnj), Some(n)) if is_letter(n) => {
             // An MVS or ZWNJ starts the segment like the start of the word: `n` is `init` (or
             // `isol`). The far side of `n`: another letter or a joiner keeps `n` joined onward,
             // so dropping the ZWJ turns `n:medi` into `n:init`; nothing (or an edge) leaves a
             // lone `n`, `fina` → `isol`.
             let alone = units.get(index + 2).is_none_or(|item| is_edge(item.unit()));
-            let same_shape = if alone { FINA_TO_ISOL } else { MEDI_TO_INIT };
-            same_shape.contains(&n)
+            let (from, to) = if alone {
+                (Position::Fina, Position::Isol)
+            } else {
+                (Position::Medi, Position::Init)
+            };
+            equivalent_unit(n, from, to).map(|target| {
+                if target == n {
+                    ZwjDrop::DropOnly
+                } else {
+                    ZwjDrop::RewriteAndDrop {
+                        neighbor: index + 1,
+                        target,
+                    }
+                }
+            })
         }
         (Some(p), None | Some(Mvs | Zwnj)) if is_letter(p) => {
             // An MVS or ZWNJ ends the segment like the end of the word: `p` is `fina` (or
             // `isol`) either way.
             let alone = index < 2 || is_edge(units[index - 2].unit());
-            let same_shape = if alone { INIT_TO_ISOL } else { MEDI_TO_FINA };
-            same_shape.contains(&p)
+            let (from, to) = if alone {
+                (Position::Init, Position::Isol)
+            } else {
+                (Position::Medi, Position::Fina)
+            };
+            equivalent_unit(p, from, to).map(|target| {
+                if target == p {
+                    ZwjDrop::DropOnly
+                } else {
+                    ZwjDrop::RewriteAndDrop {
+                        neighbor: index - 1,
+                        target,
+                    }
+                }
+            })
         }
         // A lone `Zwj` is the whole shape.
-        (None, None) => false,
+        (None, None) => None,
         // Only edges or the word boundary around it: the joiner has nothing to join.
-        _ => true,
+        _ => Some(ZwjDrop::DropOnly),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use WrittenUnit::A;
+    use WrittenUnit::{Aa, Hr, A, B, G, I, L, N, O, P, R, S, U, Y};
 
     fn drop(shape: &[WrittenUnit]) -> Vec<WrittenUnit> {
         drop_redundant_zwj(shape)
@@ -254,20 +276,27 @@ mod tests {
         assert_eq!(drop(&[A, Hr, Zwj]), [A, Hr, Zwj]); // Hr:medi (short hook) ≠ Hr:fina (long tail)
         assert_eq!(drop(&[P, Zwj]), [P]); // lone: P:init ≡ P:isol
         assert_eq!(drop(&[Hr, Zwj]), [Hr]); // lone: Hr:init ≡ Hr:isol (short hook)
-        assert_eq!(drop(&[B, Zwj]), [B]); // lone: B:init → B:isol (Step 3 replace maps B:isol → U)
-        assert_eq!(drop(&[G, Zwj]), [G]); // lone: G:init → G:isol (Step 3 replace maps G:isol → I)
+        assert_eq!(drop(&[B, Zwj]), [U]); // cross-unit: B:init ≡ U:isol
+        assert_eq!(drop(&[G, Zwj]), [I]); // cross-unit: G:init ≡ I:isol
+        assert_eq!(drop(&[A, B, Zwj]), [A, U]); // cross-unit: B:medi ≡ U:fina
+        assert_eq!(drop(&[A, G, Zwj]), [A, I]); // cross-unit: G:medi ≡ I:fina
+        assert_eq!(drop(&[Nirugu, B, Zwj]), [Nirugu, U]); // cross-unit: B:medi ≡ U:fina
+        assert_eq!(drop(&[Nirugu, G, Zwj]), [Nirugu, I]); // cross-unit: G:medi ≡ I:fina
+        assert_eq!(drop(&[U, Zwj]), [U, Zwj]); // U has no init form
+        assert_eq!(drop(&[A, U, Zwj]), [A, U, Zwj]); // U has no medi form
+        assert_eq!(drop(&[I, Zwj]), [I, Zwj]); // diagonal shin I:init ≠ bow I:isol
+        assert_eq!(drop(&[A, I, Zwj]), [A, I, Zwj]); // diagonal shin I:medi ≠ bow I:fina
         assert_eq!(drop(&[A, Zwj]), [A, Zwj]); // lone: A:init ≠ A:isol
         assert_eq!(drop(&[Mvs, P, Zwj]), [Mvs, P]); // lone after MVS
-        assert_eq!(drop(&[Nirugu, B, Zwj]), [Nirugu, B, Zwj]); // joined-left B is medi
     }
 
     #[test]
     fn both_edges_resolve_to_a_fixed_point() {
         // Leading joiner first (P:medi ≡ P:init), then the trailing one (P:init ≡ P:isol).
         assert_eq!(drop(&[Zwj, P, Zwj]), [P]);
-        // B and G also collapse to bare B/G in Step 2 so Step 3 replace rewrites them via R1/R2.
-        assert_eq!(drop(&[Zwj, B, Zwj]), [B]);
-        assert_eq!(drop(&[Zwj, G, Zwj]), [G]);
+        // B and G: leading drops (medi ≡ init), then trailing drops cross-unit to U / I.
+        assert_eq!(drop(&[Zwj, B, Zwj]), [U]);
+        assert_eq!(drop(&[Zwj, G, Zwj]), [I]);
         // Hr: leading drops (Hr:medi ≡ Hr:init), then trailing drops (Hr:init ≡ Hr:isol).
         assert_eq!(drop(&[Zwj, Hr, Zwj]), [Hr]);
         // A keeps both.

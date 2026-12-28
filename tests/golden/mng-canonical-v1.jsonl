@@ -1983,4 +1983,4 @@
 {"id":"shape-1982","input_cps":[6205,6154],"normalized_cps":[6205,6154],"shape":["Z","Nirugu"],"type":"vector"}
 {"id":"shape-1983","input_cps":[6185,6185,6185,6185],"normalized_cps":[8205,6176,6189,6156,6177,6189,6156,6177,6189,6156,6177,6189,6156],"shape":["Zwj","A","G","A","G","A","G","A","I","Aa"],"type":"vector"}
 {"id":"shape-1984","input_cps":[6185,6154],"normalized_cps":[8205,6176,6189,6156,6154],"shape":["Zwj","A","G","Nirugu"],"type":"vector"}
-{"id":"shape-1985","input_cps":[6185],"normalized_cps":[8205,6176,6189,6156,8205],"shape":["Zwj","A","G","Zwj"],"type":"vector"}
+{"id":"shape-1985","input_cps":[6185],"normalized_cps":[8205,6176,6178],"shape":["Zwj","A","I"],"type":"vector"}

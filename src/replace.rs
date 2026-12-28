@@ -1,30 +1,29 @@
 //! Cross-unit visual equivalence replacement pass (`replace`, R1–R4).
 //!
 //! Runs in [`crate::shaper::canonical_units`] after compound-unit expansion
-//! (`crate::duplicates::expand`, E1–E9) and the pre-replacement ZWJ pass
-//! (`crate::redundant_zwj::drop_redundant_zwj`), and before full control canonicalization
+//! (`crate::duplicates::expand`, E1–E9) and before control canonicalization
 //! (`crate::controls::canonical_controls`):
 //!
 //! ```text
 //! Shaping (src/shaper.rs):
 //!     raw ─► 1. expand (E1–E9, src/duplicates.rs)
-//!         ─► 2. drop_redundant_zwj (src/redundant_zwj.rs)
-//!         ─► 3. replace (R1–R4, src/replace.rs)
-//!         ─► 4. canonical_controls (src/controls.rs)
+//!         ─► 2. replace (R1–R4, src/replace.rs)
+//!         ─► 3. canonical_controls (src/controls.rs + src/equivalence.rs)
 //! Normalization (src/normalize.rs):
 //!     shape ─► contract (C1–C5, src/duplicates.rs) ─► encode & verify (MNG.normalize.json)
 //! ```
 //!
-//! Because Step 2 already collapses redundant `Zwj` controls (including `[B Zwj]` / `[Zwj B Zwj]`
-//! → `[B]` and `[G Zwj]` / `[Zwj G Zwj]` → `[G]` via `B, G ∈ INIT_TO_ISOL ∩ MEDI_TO_INIT`),
-//! `replace` is a 100% pure single-position `(unit, position)` rewrite with zero `Zwj` deletion:
+//! `replace` is a 100% pure single-position `(unit, position)` rewrite with zero `Zwj` deletion;
+//! Step 3 (`canonical_controls`) then consults [`crate::equivalence::equivalent_unit`] to drop
+//! redundant ZWJ/ZWNJ controls across both same-unit and cross-unit pairs (`B:init/medi ↔ U:isol/fina`,
+//! `G:init/medi ↔ I:isol/fina`):
 //!
 //! | Rule | Source | Rewrites to | Condition | Witness |
 //! |---|---|---|---|---|
-//! | R1 | `B:isol` | `U` | Isolated `B` (after Step 2 folds lone `[B Zwj+]` / `[Zwj+ B Zwj+]` → `B:isol`; keeps tailed `[Zwj+ B]` and joined `B:init`/`B:medi`) | `ᠪ` / `ᠪ‍` / `‍ᠪ‍` / `ᠤ᠋` |
-//! | R2 | `G:isol` | `I` | Isolated `G` (after Step 2 folds lone `[G Zwj+]` / `[Zwj+ G Zwj+]` → `G:isol`; `[Zwj+ G]` already expanded to `I Aa` via E6; keeps joined `G:init`/`G:medi`) | `ᠭ᠌` / `ᠬ᠌` / `ᠭ᠌‍` / `‍ᠭ᠌‍` / `ᠢ᠋` |
+//! | R1 | `B:isol` | `U` | Isolated `B` (and Step 3 maps `B:init/medi` + `Zwj` → `U:isol/fina` via `CROSS_UNIT_CLASSES`; keeps tailed `[Zwj+ B]`) | `ᠪ` / `ᠪ‍` / `‍ᠪ‍` / `ᠤ᠋` |
+//! | R2 | `G:isol` | `I` | Isolated `G` (and Step 3 maps `G:init/medi` + `Zwj` → `I:isol/fina` via `CROSS_UNIT_CLASSES`; `[Zwj+ G]` already expanded via E6) | `ᠭ᠌` / `ᠬ᠌` / `ᠭ᠌‍` / `‍ᠭ᠌‍` / `ᠢ᠋` |
 //! | R3 | `Zr` at `isol` / `init` / `medi` | `Hr` | All non-final positions; `Hr` is a full 4-position canonical unit (`isol`/`init`/`medi` = short hook, `fina` = long curved tail) | `ᡁ` / `‍ᠾ‍`, `ᡁᠠ` / `‍ᠾᠠ`, `ᠠᡁᠠ` / `ᠠᠾᠠ` |
-//! | R4 | `Zr` at `fina` | `Hr Zwj` | Final position (after a letter, `Nirugu`, or leading `Zwj`); keeps medial short-hook ink distinct from long-tailed `Hr:fina`, and Step 4 folds lone `Zwj Hr Zwj` → `Hr` | `ᠠᡁ` / `ᠠᠾ‍`, `᠊ᡁ` / `᠊ᠾ‍`, `‍ᡁ` / `ᡁ` |
+//! | R4 | `Zr` at `fina` | `Hr Zwj` | Final position (after a letter, `Nirugu`, or leading `Zwj`); keeps medial short-hook ink distinct from long-tailed `Hr:fina`, and Step 3 folds lone `Zwj Hr Zwj` → `Hr` | `ᠠᡁ` / `ᠠᠾ‍`, `᠊ᡁ` / `᠊ᠾ‍`, `‍ᡁ` / `ᡁ` |
 //!
 //! Because R3 and R4 eliminate `Zr` across all four positions before `canonical_controls`, `Zr`
 //! never appears in [`crate::Shaper::shape`] (alongside `B2`, `Cr`, and `Dd`), and
@@ -117,12 +116,17 @@ mod tests {
         assert_eq!(replace(&[G, Nirugu]), [G, Nirugu]);
         assert_eq!(replace(&[G, Zwnj, Aa]), [I, Zwnj, Aa]);
 
-        // Combined with Step 2 (drop_redundant_zwj), canonical_units folds lone ZWJ-padded B/G:
+        // Combined with Step 3 (canonical_controls + CROSS_UNIT_CLASSES), canonical_units folds
+        // ZWJ-padded B/G into U/I across both isol and fina positions:
         assert_eq!(canonical_units(&[B, Zwj]), [U]);
         assert_eq!(canonical_units(&[Zwj, B, Zwj]), [U]);
+        assert_eq!(canonical_units(&[A, B, Zwj]), [A, U]);
+        assert_eq!(canonical_units(&[Nirugu, B, Zwj]), [Nirugu, U]);
         assert_eq!(canonical_units(&[Zwj, B]), [Zwj, B]);
         assert_eq!(canonical_units(&[G, Zwj]), [I]);
         assert_eq!(canonical_units(&[Zwj, G, Zwj]), [I]);
+        assert_eq!(canonical_units(&[A, G, Zwj]), [A, I]);
+        assert_eq!(canonical_units(&[Nirugu, G, Zwj]), [Nirugu, I]);
         assert_eq!(canonical_units(&[Zwj, G]), [I, Aa]);
 
         // R3: Zr at isol / init / medi → Hr

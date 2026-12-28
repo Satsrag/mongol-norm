@@ -57,6 +57,7 @@ struct ReadmeDoctests;
 
 mod controls;
 mod duplicates;
+mod equivalence;
 mod error;
 #[cfg(feature = "font")]
 mod font;

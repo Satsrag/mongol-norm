@@ -54,7 +54,7 @@ fn later_round_revisits_earlier_breaks_and_new_control_runs() {
     let shaper = Shaper::new(Locale::Mng);
     for (input, expected) in [
         ("N+Zwnj+P+Zwnj+I", "N+P+I"),
-        ("N+Zwnj+B+Zwnj+I", "N+U+Zwnj+I"),
+        ("N+Zwnj+B+Zwnj+I", "N+B+I"),
         ("Mvs+Zwnj+Mvs", "Mvs"),
         ("Mvs+Zwj+Zwnj+Mvs+Mvs", "Mvs"),
         ("Zwj+Zwnj+Zwj", "Zwnj"),

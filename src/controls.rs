@@ -1,8 +1,8 @@
-//! Canonical control policy: after compound-unit expansion (`expand`, E1–E9), pre-replacement
-//! ZWJ stripping ([`crate::redundant_zwj::drop_redundant_zwj`]), and pure single-position
-//! cross-unit visual equivalence replacement (`replace`, R1–R4), merge identical runs, apply the
-//! complete ZWJ filter, then scan ZWNJ once. Repeat complete rounds until unchanged. This is a
-//! pure control-only written-unit transform, shared by both shaping backends and all encoders.
+//! Canonical control policy: after compound-unit expansion (`expand`, E1–E9) and pure
+//! single-position cross-unit visual equivalence replacement (`replace`, R1–R4), merge identical
+//! runs, apply the complete ZWJ filter, then scan ZWNJ once (both consulting the unified same-unit
+//! and cross-unit visual equivalence table in [`crate::equivalence`]). Repeat complete rounds
+//! until unchanged. Shared by both shaping backends and all encoders.
 
 use crate::generated::enums::WrittenUnit;
 use crate::redundant_zwj::drop_redundant_zwj_items;

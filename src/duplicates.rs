@@ -12,9 +12,8 @@
 //! ```text
 //! Shaping (src/shaper.rs):
 //!     raw ─► 1. expand (E1–E9, src/duplicates.rs)
-//!         ─► 2. drop_redundant_zwj (src/redundant_zwj.rs)
-//!         ─► 3. replace (R1–R4, src/replace.rs)
-//!         ─► 4. canonical_controls (src/controls.rs)
+//!         ─► 2. replace (R1–R4, src/replace.rs)
+//!         ─► 3. canonical_controls (src/controls.rs + src/equivalence.rs)
 //! Normalization (src/normalize.rs):
 //!     shape ─► contract (C1–C5, src/duplicates.rs) ─► encode & verify (MNG.normalize.json)
 //! ```
@@ -43,13 +42,15 @@
 //! | E8 | `<bowed> [Zwj*] Aa:fina` | `<bowed> [Zwj*] A Aa` | Chain-final (`pad_right == 0`), immediately preceded by `<bowed>` in the same chain or across `Zwj+` (never crossing `Nirugu`/`Mvs`/`Zwnj`) | ᠪᠠ / ᠪᠠᠠ᠋ / ᠪ‍ᠠ᠋ |
 //! | E9 | `A:isol`  | `A Aa` | Standalone `A` with no adjacent joiner (`pad_left == 0 && pad_right == 0`) | ᠡ / ᠡᠠ᠋ |
 //!
-//! Running `expand` (E1–E9), then `drop_redundant_zwj`, then pure single-position `replace`
-//! (R1–R4), then `canonical_controls` automatically lets the pure control tables handle expanded
-//! and replaced forms uniformly (for example `Zwj G → Zwj I Aa → I Aa`,
-//! `Zwj B2 → Zwj O Aa → O Aa`, `B Zwj → B → U`, `Zwj Zr → Zwj Hr Zwj → Hr`, and
-//! `Nirugu Zwnj B → Nirugu Zwnj U → Nirugu U`), while [`crate::redundant_zwnj`]'s Z-Keep guard
-//! retains any `Zwnj` between `<bowed>` and a chain-final `Aa` (even across `Zwj*`) — keeping the
-//! four-step pipeline strictly idempotent in one pass with no outer fixpoint loop.
+//! Running `expand` (E1–E9), then pure single-position `replace` (R1–R4), then
+//! `canonical_controls` (consulting [`crate::equivalence::equivalent_unit`]) automatically lets
+//! the unified control tables handle expanded, replaced, and cross-unit forms uniformly (for
+//! example `Zwj G → Zwj I Aa → I Aa`, `Zwj B2 → Zwj O Aa → O Aa`, `B Zwj → U`, `A B Zwj → A U`,
+//! `Zwj Zr → Zwj Hr Zwj → Hr`, `Nirugu Zwnj B → Nirugu Zwnj U → Nirugu U`, and
+//! `U Zwnj Nirugu → B Nirugu`), while [`crate::redundant_zwnj`]'s Z-Keep guard retains any `Zwnj`
+//! between `<bowed>` (or a unit rewriting into `<bowed>`) and a chain-final `Aa` (even across
+//! `Zwj*`) — keeping the three-step pipeline strictly idempotent in one pass with no outer fixpoint
+//! loop.
 //!
 //! # Normalization: contraction before table lookup (`contract`, C1–C5)
 //!
@@ -81,10 +82,10 @@
 //! `data/ligatures.ts` (required `BAa`/`PAa`/`FAa`/`GAa`/`GxAa`/`KAa`/`K2Aa`), and this crate's
 //! `rules::iii5_post_bowed_at`.
 //!
-//! `expand` (E1–E9), `drop_redundant_zwj`, and `replace` (R1–R4) eliminate all `Dd`, `Cr`,
-//! `B2`, `Zr`, `H:medi`, `Hx:medi`, `G:fina`, `A:isol`, `<bowed> [Zwj*] Aa:fina`, `B:isol`, and
-//! `G:isol` in one pass, and `canonical_controls` (pure control-only tables plus the Z-Keep guard)
-//! can never recreate any of them. Hence
+//! `expand` (E1–E9) and `replace` (R1–R4) eliminate all `Dd`, `Cr`, `B2`, `Zr`, `H:medi`,
+//! `Hx:medi`, `G:fina`, `A:isol`, `<bowed> [Zwj*] Aa:fina`, `B:isol`, and `G:isol` in one pass,
+//! and `canonical_controls` (with the unified equivalence table and Z-Keep guard) can never
+//! recreate any of them. Hence
 //! `canonical_units(canonical_units(u)) == canonical_units(u)` holds in one pass, and for every
 //! canonical output `s`, `canonical_units(&contract(&s)) == s`.
 
@@ -572,14 +573,13 @@ mod tests {
         // Bowed + Zwj* + Aa:fina expands via E8 and drops interior Zwj.
         assert_eq!(canonical_units(&[B, Zwj, Aa]), [B, A, Aa]);
         assert_eq!(canonical_units(&[B, Zwj, Zwj, Aa]), [B, A, Aa]);
-        // Bowed + Zwnj + Aa: lone B/G expand to U/I first (keeping Zwnj because U/I are not in
-        // ISOL_TO_INIT), while non-B/G bowed units and non-lone B/G keep Zwnj via Z-Keep guard.
+        // Bowed + Zwnj + Aa: lone B/G expand to U/I first, and A+B/G+Zwj+Zwnj+Aa drops Zwj via
+        // cross-unit B:medi→U:fina / G:medi→I:fina; Z-Keep still preserves Zwnj because U/I's
+        // removal-time targets (B/G) are bowed.
         assert_eq!(canonical_units(&[B, Zwnj, Aa]), [U, Zwnj, Aa]);
         assert_eq!(canonical_units(&[G, Zwnj, Aa]), [I, Zwnj, Aa]);
-        assert_eq!(
-            canonical_units(&[A, B, Zwj, Zwnj, Aa]),
-            [A, B, Zwj, Zwnj, Aa]
-        );
+        assert_eq!(canonical_units(&[A, B, Zwj, Zwnj, Aa]), [A, U, Zwnj, Aa]);
+        assert_eq!(canonical_units(&[A, G, Zwj, Zwnj, Aa]), [A, I, Zwnj, Aa]);
         assert_eq!(canonical_units(&[B, Zwnj, Zwj, Aa]), [U, Zwnj, Aa]);
         assert_eq!(canonical_units(&[B, Nirugu, Zwj, Aa]), [B, Nirugu, Aa]);
 
@@ -594,9 +594,14 @@ mod tests {
                 canonical_units(&[bowed_unit, Zwnj, Aa]),
                 [lone_unit, Zwnj, Aa]
             );
+            let expected_after_a: Vec<WrittenUnit> = match bowed_unit {
+                B => vec![A, U, Zwnj, Aa],
+                G => vec![A, I, Zwnj, Aa],
+                other => vec![A, other, Zwj, Zwnj, Aa],
+            };
             assert_eq!(
                 canonical_units(&[A, bowed_unit, Zwj, Zwnj, Aa]),
-                [A, bowed_unit, Zwj, Zwnj, Aa]
+                expected_after_a
             );
             assert_eq!(
                 canonical_units(&[bowed_unit, Zwnj, Zwj, Aa]),
@@ -903,9 +908,14 @@ mod tests {
 
             let a_bowed_zwj_zwnj_aa =
                 format!("\u{1820}\u{180B}{bowed}\u{200D}\u{200C}\u{1820}\u{180C}");
+            let expected_a_bowed: Vec<WrittenUnit> = match unit {
+                B => vec![A, U, Zwnj, Aa],
+                G => vec![A, I, Zwnj, Aa],
+                other => vec![A, other, Zwj, Zwnj, Aa],
+            };
             assert_eq!(
                 engine.shape(&a_bowed_zwj_zwnj_aa).unwrap(),
-                [A, unit, Zwj, Zwnj, Aa],
+                expected_a_bowed,
                 "engine(A + {unit:?} + ZWJ + ZWNJ + Aa)"
             );
             assert_eq!(

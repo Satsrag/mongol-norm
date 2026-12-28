@@ -47,8 +47,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("a zwnj zwnj b", "A+A+Zwnj+U", "A+A+B"),
     ("zwnj b zwnj", "U", "U"),
     // between letters
-    ("b zwnj b a", "U+Zwnj+B+A+Aa", "B+B+A+Aa"),
-    ("a o zwnj b a", "A+A+U+Zwnj+B+A+Aa", "A+A+O+B+A+Aa"),
+    ("b zwnj b a", "B+B+A+Aa", "B+B+A+Aa"),
+    ("a o zwnj b a", "A+A+B+B+A+Aa", "A+A+O+B+A+Aa"),
     ("b zwnj a", "U+Zwnj+A+A", "B+A+Aa"),
     ("n zwnj a", "N+Zwnj+A+A", "N+A"),
     ("a zwnj a", "A+A+Zwnj+A+A", "A+A+A"),
@@ -73,7 +73,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("g zwnj mvs a", "Hx+Mvs+Aa", "Hx+Mvs+Aa"),
     ("t a l mvs zwnj a", "T+A+L+Mvs+Aa", "T+A+L+Mvs+Aa"),
     // a break inside a particle ends it — the font's patterns are keyed on joining positions
-    ("mvs i zwnj y a r", "Mvs+I+Zwnj+Y+A+R", "Mvs+I+I+A+R"),
+    ("mvs i zwnj y a r", "Mvs+G+Y+A+R", "Mvs+I+I+A+R"),
     ("mvs y zwnj i n", "Mvs+Y+Zwnj+A+I+A", "Mvs+I+I+A"),
     ("mvs u zwnj u", "Mvs+U+Zwnj+A+O", "Mvs+O+U"),
     ("a mvs d u zwnj r", "A+A+Mvs+D+U+Zwnj+R", "A+A+Mvs+D+O+R"),
@@ -109,7 +109,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("i g zwnj a", "A+I+I+Aa+Zwnj+A+A", "A+I+N+N+A"),
     ("e b zwnj i g", "A+B+Zwnj+A+I+I+Aa", "A+B+I+I+Aa"),
     ("s g zwnj a", "S+I+Aa+Zwnj+A+A", "S+N+N+A"),
-    ("m n oe zwnj g e", "M+N+U+Zwnj+G+A+Aa", "M+N+O+I+G+A+Aa"),
+    ("m n oe zwnj g e", "M+N+B+G+A+Aa", "M+N+O+I+G+A+Aa"),
     // In the issue's input corpus, ZWJ keeps the letter before the break joined during raw
     // shaping. The first word's `ue` stays marked because the break makes `p` initial;
     // subsequent control removal preserves these already-resolved units.
@@ -290,8 +290,8 @@ const FONT_CASES: &[(&str, &str)] = &[
     // A particle follows the joining chain: two ZWJs join across a ZWNJ.
     ("u zwnj zwj u", "A+O+U"),
     ("a r nirugu zwnj ue ue", "A+A+R+Nirugu+O+U"),
-    // post_bowed reads a final or isolated consonant before its FVS applies (lone G -> I).
-    ("g fvs2 zwnj zwj e", "I+Zwnj+Zwj+A"),
+    // post_bowed reads a final or isolated consonant before its FVS applies (I:isol → G:init drops ZWNJ + ZWJ).
+    ("g fvs2 zwnj zwj e", "G+A"),
     ("a b fvs1 zwnj zwj e", "A+A+O+Aa+Zwnj+Aa"),
     ("a g fvs1 zwnj zwj e", "A+A+H+Zwnj+Zwj+A"),
     ("a g fvs2 zwnj zwj o", "A+A+I+Aa+Zwnj+Zwj+O"),

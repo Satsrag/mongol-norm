@@ -222,8 +222,8 @@ fn structural_controls_kept_and_dropped() {
     let (lone_zwj, _) = assert_aligned(&shaper, "\u{200D}");
     assert_eq!(written_groups(&lone_zwj), vec![vec![Zwj]]);
 
-    // ZWNJ kept (lone B -> U keeps break because U is not in ISOL_TO_INIT; Z-Keep guard on joined
-    // bowed units; positional non-equivalence) and dropped.
+    // ZWNJ kept (Z-Keep guard on bowed units and U/I -> B/G cross-unit targets before chain-final
+    // Aa; positional non-equivalence) and dropped.
     let (zkeep_plain, _) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1820}\u{180C}");
     assert_eq!(
         written_groups(&zkeep_plain),
@@ -242,7 +242,7 @@ fn structural_controls_kept_and_dropped() {
         assert_aligned(&shaper, "\u{1820}\u{182A}\u{200D}\u{200C}\u{200D}\u{1820}");
     assert_eq!(
         written_groups(&zkeep_both),
-        vec![vec![A, A], vec![B], vec![Zwj], vec![Zwnj], vec![], vec![Aa]]
+        vec![vec![A, A], vec![U], vec![], vec![Zwnj], vec![], vec![Aa]]
     );
     assert_eq!(
         written_groups(&zkeep_both_raw),
@@ -262,10 +262,7 @@ fn structural_controls_kept_and_dropped() {
         vec![vec![P], vec![Zwnj], vec![I]]
     );
     let (zwnj_b_i, _) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1822}\u{180B}");
-    assert_eq!(
-        written_groups(&zwnj_b_i),
-        vec![vec![U], vec![Zwnj], vec![I]]
-    );
+    assert_eq!(written_groups(&zwnj_b_i), vec![vec![B], vec![], vec![I]]);
     let (zwnj_pos, _) = assert_aligned(&shaper, "\u{1820}\u{1828}\u{200C}\u{1820}");
     assert_eq!(
         written_groups(&zwnj_pos),

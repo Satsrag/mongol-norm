@@ -67,14 +67,14 @@ fn borrowed_form_families_shape_normalize_and_align_detailed() {
         (
             "\u{1829}",
             &[A, G],
-            &[Zwj, A, G, Zwj],
-            "\u{200D}\u{1820}\u{182D}\u{180C}\u{200D}",
+            &[Zwj, A, I],
+            "\u{200D}\u{1820}\u{1822}",
         ),
         (
             "\u{1829}\u{200D}",
             &[A, G, Zwj],
-            &[Zwj, A, G, Zwj],
-            "\u{200D}\u{1820}\u{182D}\u{180C}\u{200D}",
+            &[Zwj, A, I],
+            "\u{200D}\u{1820}\u{1822}",
         ),
         (
             "\u{1829}\u{180A}",
@@ -386,13 +386,13 @@ fn borrowed_form_controls_mvs_nnbsp_zwnj_and_punctuation_round_trip() {
     assert_eq!(s.normalize_text(&norm_sentence).unwrap(), norm_sentence);
     assert_eq!(
         norm_sentence,
-        "(\u{1820}\u{180B}\u{200D}, \u{1822}\u{180B}\u{200D}, \u{1822}\u{180B}\u{200D}, \u{200D}\u{1820}\u{182D}\u{180C}\u{200D}, \u{200D}\u{1820}\u{182D}\u{180C}\u{1821}\u{180C}, \u{1820}\u{180B}\u{183E}\u{200D}, \u{182F}\u{183E}\u{200D}, \u{1820}\u{180B}\u{1820}\u{182F}\u{183E}\u{200D})!"
+        "(\u{1820}\u{180B}\u{200D}, \u{1822}\u{180B}\u{200D}, \u{1822}\u{180B}\u{200D}, \u{200D}\u{1820}\u{1822}, \u{200D}\u{1820}\u{182D}\u{180C}\u{1821}\u{180C}, \u{1820}\u{180B}\u{183E}\u{200D}, \u{182F}\u{183E}\u{200D}, \u{1820}\u{180B}\u{1820}\u{182F}\u{183E}\u{200D})!"
     );
 
-    // Explicit Z-Keep verification for ᠩ + ZWNJ + Aa:isol
+    // Explicit Z-Keep verification for ᠩ + ZWNJ + Aa:isol (G:medi + Zwj → I:fina, ZWNJ still kept)
     assert_eq!(
         s.shape("\u{1829}\u{200C}\u{1820}\u{180C}").unwrap(),
-        [Zwj, A, G, Zwj, Zwnj, Aa]
+        [Zwj, A, I, Zwnj, Aa]
     );
 }
 
@@ -413,7 +413,7 @@ fn font_shaper_parity_and_visual_form_round_trip_on_hudum_otf() {
         ("\u{1835}\u{180B}", &[(&[I], Position::Isol)]),
         (
             "\u{1829}",
-            &[(&[A], Position::Medi), (&[G], Position::Medi)],
+            &[(&[A], Position::Medi), (&[I], Position::Fina)],
         ),
         (
             "\u{1829}\u{1820}",

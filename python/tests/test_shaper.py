@@ -356,7 +356,7 @@ class TestShape(unittest.TestCase):
         self.assertEqual(self.s.shape(_mgl("o g mvs a fvs4")), ["A", "O", "I", "Aa", "Mvs", "Aa"])
         # A joiner before the MVS (III.2c needs the MVS right after g/h):
         self.assertEqual(self.s.shape(_mgl("a g nirugu mvs a")), ["A", "A", "G", "Nirugu", "Mvs", "Aa"])
-        self.assertEqual(self.s.shape(_mgl("a h zwj mvs a")), ["A", "A", "G", "Zwj", "Mvs", "Aa"])
+        self.assertEqual(self.s.shape(_mgl("a h zwj mvs a")), ["A", "A", "I", "Mvs", "Aa"])
         # Controls: III.2c's onset, and the gender before an MVS and a consonant or at the
         # word end.
         self.assertEqual(self.s.shape(_mgl("a g mvs a")), ["A", "A", "Hx", "Mvs", "Aa"])
@@ -1853,8 +1853,8 @@ class TestBorrowedFormZwj(unittest.TestCase):
             ("\u1836\u180B", ["I", "Zwj"], "\u1822\u180B\u200D", [("I", "init")]),
             (
                 "\u1829",
-                ["Zwj", "A", "G", "Zwj"],
-                "\u200D\u1820\u182D\u180C\u200D",
+                ["Zwj", "A", "I"],
+                "\u200D\u1820\u1822",
                 [("A", "medi"), ("G", "medi")],
             ),
             (
