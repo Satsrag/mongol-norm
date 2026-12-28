@@ -27,6 +27,10 @@ test("unified joiner reference translates text, tooltips and navigation without 
   expect(await page.locator(".render-row.is-drop").count()).toBeGreaterThan(40);
   expect(await page.locator(".render-row.is-rewrite").count()).toBe(4);
   expect(await page.locator(".render-row.is-keep").count()).toBeGreaterThan(20);
+  // Both ZWJ (02.1) and ZWNJ (02.2) decision rules render in matching rule tables with working links.
+  await expect(page.locator("#zwj-rules table.rule-table tbody tr")).toHaveCount(6);
+  await expect(page.locator("#zwnj-rules table.rule-table tbody tr")).toHaveCount(6);
+  await expect(page.locator('#zwnj-rules a[href="#z-keep"]')).toHaveCount(1);
   // Section 03 probes use minimal Nirugu-only joining (no dummy Zwnj/Zwj in probe headers).
   const probeLabels = await page.locator("#tables .render-side > code").allTextContents();
   expect(probeLabels.length).toBeGreaterThan(100);
@@ -46,6 +50,8 @@ test("unified joiner reference translates text, tooltips and navigation without 
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator("h1")).toHaveText("ZWJ 与 ZWNJ 删除规则");
   await expect(page.locator("nav").first()).toHaveAttribute("aria-label", "连接符删除规则目录");
+  await expect(page.locator("#zwnj-rules table.rule-table tbody tr")).toHaveCount(6);
+  await expect(page.locator('#zwnj-rules a[href="#z-keep"]')).toHaveCount(1);
   await page.locator(".term").filter({ hasText: /^isol$/ }).first().focus();
   await expect(page.locator("#term-tooltip")).toHaveText("独立形。");
   expect(await snapshot()).toEqual(before);
