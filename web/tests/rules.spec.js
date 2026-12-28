@@ -27,6 +27,10 @@ test("unified joiner reference translates text, tooltips and navigation without 
   expect(await page.locator(".render-row.is-drop").count()).toBeGreaterThan(40);
   expect(await page.locator(".render-row.is-rewrite").count()).toBe(4);
   expect(await page.locator(".render-row.is-keep").count()).toBeGreaterThan(20);
+  // Section 03 probes use minimal Nirugu-only joining (no dummy Zwnj/Zwj in probe headers).
+  const probeLabels = await page.locator("#tables .render-side > code").allTextContents();
+  expect(probeLabels.length).toBeGreaterThan(100);
+  expect(probeLabels.every(label => !label.includes("Zwnj") && !label.includes("Zwj"))).toBe(true);
 
   const snapshot = () => page.locator(".render-queue").evaluateAll(queues => queues.map(queue => ({
     glyphs: [...queue.querySelectorAll("path")].map(path => path.getAttribute("d")),
