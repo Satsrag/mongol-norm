@@ -69,8 +69,8 @@ fn lone_b_merges_into_u_while_joined_and_final_b_stay_b() {
         (
             "\u{182A}\u{200C}\u{1820}\u{180C}",
             "\u{1824}\u{180B}\u{200C}\u{1820}\u{180C}",
-            &[U, Zwnj, Aa],
-            "\u{1824}\u{180B}\u{200C}\u{1820}\u{180C}",
+            &[U, Mvs, Aa],
+            "\u{1824}\u{180B}\u{180E}\u{1820}",
         ),
         (
             "\u{1828}\u{200C}\u{182A}",
@@ -177,8 +177,8 @@ fn lone_g_merges_into_i_with_zero_collision_against_i_init() {
         (
             "\u{182D}\u{180C}\u{200C}\u{1820}\u{180C}",
             "\u{1822}\u{180B}\u{200C}\u{1820}\u{180C}",
-            &[I, Zwnj, Aa],
-            "\u{1822}\u{180B}\u{200C}\u{1820}\u{180C}",
+            &[I, Mvs, Aa],
+            "\u{1822}\u{180B}\u{180E}\u{1820}",
         ),
         (
             "\u{1828}\u{200C}\u{182D}\u{180C}",
@@ -687,13 +687,13 @@ fn cross_unit_zwj_and_zwnj_rewrites_z_keep_and_sourced_attribution() {
         (&[I, Zwj, Zwnj, Nirugu][..], &[I, Nirugu][..]),
         (&[A, B, Zwnj, Nirugu][..], &[A, B, Zwnj, Nirugu][..]),
         (&[U, Zwnj, Mvs, A][..], &[U, Mvs, A, Aa][..]),
-        // Z-Keep guard on cross-unit bowl/bow targets before chain-final Aa.
-        (&[U, Zwnj, Aa][..], &[U, Zwnj, Aa][..]),
-        (&[A, U, Zwnj, Aa][..], &[A, U, Zwnj, Aa][..]),
-        (&[I, Zwnj, Aa][..], &[I, Zwnj, Aa][..]),
-        (&[A, I, Zwnj, Aa][..], &[A, I, Zwnj, Aa][..]),
-        (&[U, Zwnj, Zwj, Aa][..], &[U, Zwnj, Aa][..]),
-        (&[I, Zwnj, Zwj, Aa][..], &[I, Zwnj, Aa][..]),
+        // Z-Keep guard + Zwnj→Mvs promotion on cross-unit bowl/bow targets before chain-final Aa.
+        (&[U, Zwnj, Aa][..], &[U, Mvs, Aa][..]),
+        (&[A, U, Zwnj, Aa][..], &[A, U, Mvs, Aa][..]),
+        (&[I, Zwnj, Aa][..], &[I, Mvs, Aa][..]),
+        (&[A, I, Zwnj, Aa][..], &[A, I, Mvs, Aa][..]),
+        (&[U, Zwnj, Zwj, Aa][..], &[U, Mvs, Aa][..]),
+        (&[I, Zwnj, Zwj, Aa][..], &[I, Mvs, Aa][..]),
     ] {
         assert_eq!(s.canonical_units(input), expected, "zwnj({input:?})");
     }

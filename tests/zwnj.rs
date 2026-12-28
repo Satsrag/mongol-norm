@@ -53,7 +53,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("n zwnj a", "N+Zwnj+A+A", "N+A"),
     ("a zwnj a", "A+A+Zwnj+A+A", "A+A+A"),
     ("a b zwnj b a", "A+A+B+Zwnj+B+A+Aa", "A+A+B+B+A+Aa"),
-    ("l i zwnj e fvs1", "L+I+Zwnj+Aa", "L+I+Aa"), // break stays between L+I and Aa
+    ("l i zwnj e fvs1", "L+I+Mvs+Aa", "L+I+Aa"), // break before chain-final Aa unifies to Mvs (#79)
     ("s zwnj g", "S+Zwnj+Hx", "S+I+Aa"),
     ("b zwnj s", "U+Zwnj+S", "B+S"),
     ("t a l zwnj a", "T+A+L+Zwnj+A+A", "T+A+L+A"),
@@ -83,10 +83,10 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("a zwnj nirugu b", "A+A+Zwnj+Nirugu+B", "A+A+Nirugu+B"),
     ("a nirugu zwnj b", "A+A+Nirugu+U", "A+A+Nirugu+B"),
     ("nirugu zwnj b", "Nirugu+U", "Nirugu+B"),
-    // beside a ZWJ, both orders (lone B -> U keeps ZWNJ before Aa so no extra tooth forms)
-    ("b zwnj zwj a", "U+Zwnj+Aa", "B+A+Aa"),
-    ("b zwnj a fvs2", "U+Zwnj+Aa", "B+A"),
-    ("b zwnj e fvs1", "U+Zwnj+Aa", "B+A+Aa"),
+    // beside a ZWJ, both orders (lone B -> U keeps break via Z-Keep then promotes Zwnj -> Mvs, #79)
+    ("b zwnj zwj a", "U+Mvs+Aa", "B+A+Aa"),
+    ("b zwnj a fvs2", "U+Mvs+Aa", "B+A"),
+    ("b zwnj e fvs1", "U+Mvs+Aa", "B+A+Aa"),
     ("n zwnj zwj a", "N+A", "N+A"),
     ("zwj zwnj n a", "N+A", "Zwj+N+A"),
     ("n a zwnj zwj", "N+A", "N+A+Zwj"),
@@ -292,7 +292,7 @@ const FONT_CASES: &[(&str, &str)] = &[
     ("a r nirugu zwnj ue ue", "A+A+R+Nirugu+O+U"),
     // post_bowed reads a final or isolated consonant before its FVS applies (I:isol → G:init drops ZWNJ + ZWJ).
     ("g fvs2 zwnj zwj e", "G+A"),
-    ("a b fvs1 zwnj zwj e", "A+A+O+Aa+Zwnj+Aa"),
+    ("a b fvs1 zwnj zwj e", "A+A+O+Aa+Mvs+Aa"),
     ("a g fvs1 zwnj zwj e", "A+A+H+Zwnj+Zwj+A"),
     ("a g fvs2 zwnj zwj o", "A+A+I+Aa+Zwnj+Zwj+O"),
     ("t g fvs2 zwnj nirugu o", "T+I+Aa+Zwnj+Nirugu+O"),

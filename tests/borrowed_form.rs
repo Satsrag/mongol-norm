@@ -18,8 +18,8 @@
 
 use mongol_norm::{Locale, PositionedWrittenUnit, Shaper, UnitPosition, WrittenUnit};
 use WrittenUnit::{
-    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zwj, Zwnj, A, C, D, F, G, H, I, K, K2, L, M, N, O, P,
-    R, S, T, U, W, Y, Z,
+    Aa, Ch, Gx, Hr, Hx, Mvs, Nirugu, Rh, Sh, Zwj, A, C, D, F, G, H, I, K, K2, L, M, N, O, P, R, S,
+    T, U, W, Y, Z,
 };
 
 fn shaper() -> Shaper {
@@ -389,10 +389,10 @@ fn borrowed_form_controls_mvs_nnbsp_zwnj_and_punctuation_round_trip() {
         "(\u{1820}\u{180B}\u{200D}, \u{1822}\u{180B}\u{200D}, \u{1822}\u{180B}\u{200D}, \u{200D}\u{1820}\u{1822}, \u{200D}\u{1820}\u{182D}\u{180C}\u{1821}\u{180C}, \u{1820}\u{180B}\u{183E}\u{200D}, \u{182F}\u{183E}\u{200D}, \u{1820}\u{180B}\u{1820}\u{182F}\u{183E}\u{200D})!"
     );
 
-    // Explicit Z-Keep verification for ᠩ + ZWNJ + Aa:isol (G:medi + Zwj → I:fina, ZWNJ still kept)
+    // Explicit Z-Keep + Zwnj→Mvs promotion for ᠩ + ZWNJ + Aa:isol (G:medi + Zwj → I:fina, ZWNJ kept by Z-Keep then promoted to Mvs)
     assert_eq!(
         s.shape("\u{1829}\u{200C}\u{1820}\u{180C}").unwrap(),
-        [Zwj, A, I, Zwnj, Aa]
+        [Zwj, A, I, Mvs, Aa]
     );
 }
 

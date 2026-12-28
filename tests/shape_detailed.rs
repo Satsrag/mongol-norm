@@ -222,17 +222,17 @@ fn structural_controls_kept_and_dropped() {
     let (lone_zwj, _) = assert_aligned(&shaper, "\u{200D}");
     assert_eq!(written_groups(&lone_zwj), vec![vec![Zwj]]);
 
-    // ZWNJ kept (Z-Keep guard on bowed units and U/I -> B/G cross-unit targets before chain-final
-    // Aa; positional non-equivalence) and dropped.
+    // ZWNJ kept by Z-Keep then promoted to Mvs before chain-final Aa (#79), positional
+    // non-equivalence (Zwnj kept), and dropped Zwnj.
     let (zkeep_plain, _) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{1820}\u{180C}");
     assert_eq!(
         written_groups(&zkeep_plain),
-        vec![vec![U], vec![Zwnj], vec![Aa]]
+        vec![vec![U], vec![Mvs], vec![Aa]]
     );
     let (zkeep_zwj, zkeep_zwj_raw) = assert_aligned(&shaper, "\u{182A}\u{200C}\u{200D}\u{1820}");
     assert_eq!(
         written_groups(&zkeep_zwj),
-        vec![vec![U], vec![Zwnj], vec![], vec![Aa]]
+        vec![vec![U], vec![Mvs], vec![], vec![Aa]]
     );
     assert_eq!(
         written_groups(&zkeep_zwj_raw),
@@ -242,7 +242,7 @@ fn structural_controls_kept_and_dropped() {
         assert_aligned(&shaper, "\u{1820}\u{182A}\u{200D}\u{200C}\u{200D}\u{1820}");
     assert_eq!(
         written_groups(&zkeep_both),
-        vec![vec![A, A], vec![U], vec![], vec![Zwnj], vec![], vec![Aa]]
+        vec![vec![A, A], vec![U], vec![], vec![Mvs], vec![], vec![Aa]]
     );
     assert_eq!(
         written_groups(&zkeep_both_raw),
@@ -314,12 +314,12 @@ fn repeated_and_mixed_controls_keep_first_merged_token() {
     let (zwj2, _) = assert_aligned(&shaper, "\u{200D}\u{200D}");
     assert_eq!(written_groups(&zwj2), vec![vec![Zwj], vec![]]);
 
-    // ZWNJ+ZWNJ: first ZWNJ retains [Zwnj], second gets [].
+    // ZWNJ+ZWNJ before chain-final Aa: first ZWNJ survives merge and promotes to [Mvs], second gets [].
     let (zwnj2_zkeep, zwnj2_zkeep_raw) =
         assert_aligned(&shaper, "\u{182A}\u{200C}\u{200C}\u{1820}\u{180C}");
     assert_eq!(
         written_groups(&zwnj2_zkeep),
-        vec![vec![U], vec![Zwnj], vec![], vec![Aa]]
+        vec![vec![U], vec![Mvs], vec![], vec![Aa]]
     );
     assert_eq!(
         written_groups(&zwnj2_zkeep_raw),

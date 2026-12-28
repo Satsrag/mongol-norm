@@ -28,7 +28,8 @@
 //! * [`Shaper::shape`] — text → written-unit sequence (three-stage pipeline: compound-unit
 //!   expansion `E1–E9`, cross-unit visual equivalence replacement `R1–R4`, and control
 //!   canonicalization: redundant `Zwj`/`Zwnj` removed, consecutive identical `Zwj`/`Zwnj`/`Mvs`
-//!   merged, and every `Nirugu` preserved; see [`Shaper::shape_raw`] and the
+//!   merged, surviving interior `Zwnj` before chain-final `Aa` unified to `Mvs`, and every
+//!   `Nirugu` preserved; see [`Shaper::shape_raw`] and the
 //!   [written-unit reference](https://github.com/Satsrag/mongol-norm/blob/main/docs/written-units.md))
 //! * [`Shaper::shape_detailed`] — per-token breakdown whose `written` units align exactly with
 //!   [`Shaper::shape`], while `position` / `fvs` / `condition` preserve the UTN #57 rule state

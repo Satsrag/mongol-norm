@@ -246,6 +246,16 @@ fn both_shapers_share_control_processing() {
         "a fvs1 w zwnj nirugu mvs a fvs2",
         "nirugu zwnj nirugu",
         "zwj zwnj zwj",
+        // Issue #79: surviving interior Zwnj before chain-final Aa unifies to Mvs on both backends
+        "b zwnj a fvs2",
+        "t a l zwnj a fvs2",
+        "l i zwnj e fvs1",
+        "p zwnj a fvs2",
+        "a n fvs1 zwnj a fvs2",
+        "a g fvs3 zwnj a fvs2",
+        "a j zwnj a fvs2",
+        "a w zwnj a fvs2",
+        "t a l zwnj a fvs2 zwnj a fvs2",
     ] {
         let text = mgl(aliases);
         assert_eq!(
@@ -254,4 +264,122 @@ fn both_shapers_share_control_processing() {
             "{aliases}"
         );
     }
+}
+
+#[test]
+fn issue_79_zwnj_before_chain_final_aa_unifies_with_mvs_aa() {
+    use WrittenUnit::{Aa, Mvs, Nirugu, Zwj, Zwnj, A, I, L, P, U};
+
+    let shaper = Shaper::new(Locale::Mng);
+
+    // Every surviving Zwnj + chain-final Aa unifies with Mvs + Aa in shape, same_shape, and normalize.
+    let equivalent_pairs: &[(&str, &str, &str)] = &[
+        ("b zwnj a fvs2", "b mvs a", "U+Mvs+Aa"),
+        ("b zwnj zwj a", "b mvs a", "U+Mvs+Aa"),
+        ("u fvs1 zwnj a fvs2", "u fvs1 mvs a", "U+Mvs+Aa"),
+        ("t a l zwnj a fvs2", "t a l mvs a", "T+A+L+Mvs+Aa"),
+        ("l i zwnj e fvs1", "l i mvs a", "L+I+Mvs+Aa"),
+        ("p zwnj a fvs2", "p mvs a", "P+Mvs+Aa"),
+        ("g fvs2 zwnj a fvs2", "g fvs2 mvs a", "I+Mvs+Aa"),
+        ("i fvs1 zwnj a fvs2", "i fvs1 mvs a", "I+Mvs+Aa"),
+        ("a n fvs1 zwnj a fvs2", "a n mvs a", "A+A+N+Mvs+Aa"),
+        ("a g fvs3 zwnj a fvs2", "a g mvs a", "A+A+Hx+Mvs+Aa"),
+        ("a j zwnj a fvs2", "a j mvs a fvs2", "A+A+J+Mvs+Aa"),
+        ("a w zwnj a fvs2", "a w mvs a fvs2", "A+A+W+Mvs+Aa"),
+        (
+            "t a l zwnj a fvs2 zwnj a fvs2",
+            "t a l mvs a mvs a",
+            "T+A+L+Mvs+Aa+Mvs+Aa",
+        ),
+    ];
+    for &(zwnj_aliases, mvs_aliases, expected_shape) in equivalent_pairs {
+        let z_text = mgl(zwnj_aliases);
+        let m_text = mgl(mvs_aliases);
+        assert_eq!(
+            shaper.shape_str(&z_text).unwrap(),
+            expected_shape,
+            "shape({zwnj_aliases})"
+        );
+        assert_eq!(
+            shaper.shape_str(&m_text).unwrap(),
+            expected_shape,
+            "shape({mvs_aliases})"
+        );
+        assert!(
+            shaper.same_shape(&z_text, &m_text).unwrap(),
+            "same_shape({zwnj_aliases}, {mvs_aliases})"
+        );
+        let z_norm = shaper.normalize(&z_text).unwrap();
+        let m_norm = shaper.normalize(&m_text).unwrap();
+        assert_eq!(z_norm, m_norm, "normalize({zwnj_aliases} vs {mvs_aliases})");
+        assert_eq!(shaper.shape_str(&z_norm).unwrap(), expected_shape);
+        assert_eq!(
+            shaper.trace(&z_text).unwrap().shape,
+            shaper.shape(&z_text).unwrap()
+        );
+        let detailed_flat: Vec<WrittenUnit> = shaper
+            .shape_detailed(&z_text)
+            .unwrap()
+            .into_iter()
+            .flat_map(|d| d.written)
+            .collect();
+        assert_eq!(detailed_flat, shaper.shape(&z_text).unwrap());
+    }
+
+    // shape_detailed attributes the promoted [Mvs] to the originating ZWNJ token index.
+    let details = shaper.shape_detailed(&mgl("t a l zwnj a fvs2")).unwrap();
+    assert_eq!(details[3].cp, '\u{200C}');
+    assert_eq!(details[3].written, [Mvs]);
+
+    // Positioned API already inserts implicit Mvs before Aa:isol and aligns identically.
+    let rec = PositionedWrittenUnit::new;
+    let pos_records = [
+        rec(WrittenUnit::T, UnitPosition::Init),
+        rec(A, UnitPosition::Medi),
+        rec(L, UnitPosition::Fina),
+        rec(Aa, UnitPosition::Isol),
+    ];
+    assert_eq!(
+        shaper.canonical_positioned_units(&pos_records).unwrap(),
+        shaper.shape(&mgl("t a l zwnj a fvs2")).unwrap()
+    );
+    assert_eq!(
+        shaper
+            .normalize_positioned_written_units(&pos_records)
+            .unwrap(),
+        shaper.normalize(&mgl("t a l zwnj a fvs2")).unwrap()
+    );
+
+    // Standalone [Zwnj, Aa] drops Zwnj -> [Aa] (never promoted to [Mvs, Aa]).
+    assert_eq!(shaper.canonical_units(&[Zwnj, Aa]), [Aa]);
+    assert_eq!(shaper.shape_str(&mgl("zwnj a fvs2")).unwrap(), "Aa");
+    assert_eq!(shaper.shape_str(&mgl("mvs a")).unwrap(), "Mvs+Aa");
+    assert!(!shaper
+        .same_shape(&mgl("zwnj a fvs2"), &mgl("mvs a"))
+        .unwrap());
+
+    // Non-chain-final Aa stays untouched in canonical_units.
+    assert_eq!(
+        shaper.canonical_units(&[A, L, Zwnj, Aa, A]),
+        [A, L, Zwnj, Aa, A]
+    );
+    assert_eq!(
+        shaper.canonical_units(&[A, L, Zwnj, Aa, Nirugu]),
+        [A, L, Zwnj, Aa, Nirugu]
+    );
+    assert_eq!(
+        shaper.canonical_units(&[A, L, Zwnj, Aa, Zwj]),
+        [A, L, Zwnj, Aa, Zwj]
+    );
+
+    // Cross-unit and bowed medi+Zwj cases before Zwnj + Aa.
+    assert_units(&shaper, "A+B+Zwj+Zwnj+Aa", "A+U+Mvs+Aa");
+    assert_units(&shaper, "A+G+Zwj+Zwnj+Aa", "A+I+Mvs+Aa");
+    assert_units(&shaper, "A+P+Zwj+Zwnj+Aa", "A+P+Zwj+Mvs+Aa");
+    assert_eq!(
+        shaper.canonical_units(&[A, P, Zwj, Zwnj, Aa]),
+        [A, P, Zwj, Mvs, Aa]
+    );
+    assert_eq!(shaper.canonical_units(&[U, Zwnj, Aa]), [U, Mvs, Aa]);
+    assert_eq!(shaper.canonical_units(&[I, Zwnj, Aa]), [I, Mvs, Aa]);
 }

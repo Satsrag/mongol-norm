@@ -61,7 +61,7 @@ TABLE = [
     ('n zwnj a', 'N+Zwnj+A+A', 'N+A'),
     ('a zwnj a', 'A+A+Zwnj+A+A', 'A+A+A'),
     ('a b zwnj b a', 'A+A+B+Zwnj+B+A+Aa', 'A+A+B+B+A+Aa'),
-    ('l i zwnj e fvs1', 'L+I+Zwnj+Aa', 'L+I+Aa'),
+    ('l i zwnj e fvs1', 'L+I+Mvs+Aa', 'L+I+Aa'),
     ('s zwnj g', 'S+Zwnj+Hx', 'S+I+Aa'),
     ('b zwnj s', 'U+Zwnj+S', 'B+S'),
     ('t a l zwnj a', 'T+A+L+Zwnj+A+A', 'T+A+L+A'),
@@ -91,10 +91,10 @@ TABLE = [
     ('a zwnj nirugu b', 'A+A+Zwnj+Nirugu+B', 'A+A+Nirugu+B'),
     ('a nirugu zwnj b', 'A+A+Nirugu+U', 'A+A+Nirugu+B'),
     ('nirugu zwnj b', 'Nirugu+U', 'Nirugu+B'),
-    # beside a ZWJ, both orders (lone B -> U keeps ZWNJ before Aa so no extra tooth forms)
-    ('b zwnj zwj a', 'U+Zwnj+Aa', 'B+A+Aa'),
-    ('b zwnj a fvs2', 'U+Zwnj+Aa', 'B+A'),
-    ('b zwnj e fvs1', 'U+Zwnj+Aa', 'B+A+Aa'),
+    # beside a ZWJ, both orders (lone B -> U keeps break via Z-Keep then promotes Zwnj -> Mvs, #79)
+    ('b zwnj zwj a', 'U+Mvs+Aa', 'B+A+Aa'),
+    ('b zwnj a fvs2', 'U+Mvs+Aa', 'B+A'),
+    ('b zwnj e fvs1', 'U+Mvs+Aa', 'B+A+Aa'),
     ('n zwnj zwj a', 'N+A', 'N+A'),
     ('zwj zwnj n a', 'N+A', 'Zwj+N+A'),
     ('n a zwnj zwj', 'N+A', 'N+A+Zwj'),
@@ -270,7 +270,7 @@ class TestFollowsTheFont(_Base):
         ('a r nirugu zwnj ue ue', 'A+A+R+Nirugu+O+U'),
         # post_bowed reads a final or isolated consonant before its FVS applies (I:isol → G:init drops ZWNJ + ZWJ).
         ('g fvs2 zwnj zwj e', 'G+A'),
-        ('a b fvs1 zwnj zwj e', 'A+A+O+Aa+Zwnj+Aa'),
+        ('a b fvs1 zwnj zwj e', 'A+A+O+Aa+Mvs+Aa'),
         ('a g fvs1 zwnj zwj e', 'A+A+H+Zwnj+Zwj+A'),
         ('a g fvs2 zwnj zwj o', 'A+A+I+Aa+Zwnj+Zwj+O'),
         ('t g fvs2 zwnj nirugu o', 'T+I+Aa+Zwnj+Nirugu+O'),
@@ -406,6 +406,35 @@ class TestApis(_Base):
     def test_error_message(self):
         with self.assertRaisesRegex(ValueError, 'FVS/MVS/NNBSP/Nirugu/ZWJ/ZWNJ'):
             self.s.shape('\u1820x')
+
+    def test_issue_79_zwnj_before_chain_final_aa_unifies_with_mvs(self):
+        pairs = [
+            ('b zwnj a fvs2', 'b mvs a', 'U+Mvs+Aa'),
+            ('t a l zwnj a fvs2', 't a l mvs a', 'T+A+L+Mvs+Aa'),
+            ('l i zwnj e fvs1', 'l i mvs a', 'L+I+Mvs+Aa'),
+            ('p zwnj a fvs2', 'p mvs a', 'P+Mvs+Aa'),
+            ('a n fvs1 zwnj a fvs2', 'a n mvs a', 'A+A+N+Mvs+Aa'),
+            ('a g fvs3 zwnj a fvs2', 'a g mvs a', 'A+A+Hx+Mvs+Aa'),
+            ('a j zwnj a fvs2', 'a j mvs a fvs2', 'A+A+J+Mvs+Aa'),
+            ('a w zwnj a fvs2', 'a w mvs a fvs2', 'A+A+W+Mvs+Aa'),
+            ('t a l zwnj a fvs2 zwnj a fvs2', 't a l mvs a mvs a', 'T+A+L+Mvs+Aa+Mvs+Aa'),
+        ]
+        for z_aliases, m_aliases, expected in pairs:
+            with self.subTest(z=z_aliases, m=m_aliases):
+                zt, mt = _mgl(z_aliases), _mgl(m_aliases)
+                self.assertEqual(self.s.shape_str(zt), expected)
+                self.assertEqual(self.s.shape_str(mt), expected)
+                self.assertTrue(self.s.same_shape(zt, mt))
+                self.assertEqual(self.s.normalize(zt), self.s.normalize(mt))
+                self.assert_normalization(zt)
+        # Standalone [Zwnj, Aa] drops Zwnj -> [Aa], distinct from [Mvs, Aa].
+        self.assertEqual(self.s.shape_str(_mgl('zwnj a fvs2')), 'Aa')
+        self.assertEqual(self.s.shape_str(_mgl('mvs a')), 'Mvs+Aa')
+        self.assertFalse(self.s.same_shape(_mgl('zwnj a fvs2'), _mgl('mvs a')))
+        # shape_detailed attributes promoted Mvs to the originating ZWNJ token.
+        details = self.s.shape_detailed(_mgl('t a l zwnj a fvs2'))
+        self.assertEqual(details[3]['alias'], 'zwnj')
+        self.assertEqual(details[3]['written'], ['Mvs'])
 
 
 class TestFuzz(_Base):

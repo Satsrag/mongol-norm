@@ -31,6 +31,8 @@ test("unified joiner reference translates text, tooltips and navigation without 
   await expect(page.locator("#zwj-rules table.rule-table tbody tr")).toHaveCount(6);
   await expect(page.locator("#zwnj-rules table.rule-table tbody tr")).toHaveCount(6);
   await expect(page.locator('#zwnj-rules a[href="#z-keep"]')).toHaveCount(1);
+  await expect(page.locator("#zwnj-to-mvs")).toContainText("ZWNJ → MVS unification before chain-final Aa");
+  await expect(page.locator("#examples-list")).toContainText("T+A+L+Mvs+Aa");
   // Section 03 probes use minimal Nirugu-only joining (no dummy Zwnj/Zwj in probe headers).
   const probeLabels = await page.locator("#tables .render-side > code").allTextContents();
   expect(probeLabels.length).toBeGreaterThan(100);
@@ -52,6 +54,7 @@ test("unified joiner reference translates text, tooltips and navigation without 
   await expect(page.locator("nav").first()).toHaveAttribute("aria-label", "连接符删除规则目录");
   await expect(page.locator("#zwnj-rules table.rule-table tbody tr")).toHaveCount(6);
   await expect(page.locator('#zwnj-rules a[href="#z-keep"]')).toHaveCount(1);
+  await expect(page.locator("#zwnj-to-mvs")).toContainText("链尾 Aa 前的 ZWNJ → MVS 统一");
   await page.locator(".term").filter({ hasText: /^isol$/ }).first().focus();
   await expect(page.locator("#term-tooltip")).toHaveText("独立形。");
   expect(await snapshot()).toEqual(before);
@@ -88,7 +91,11 @@ test("concise overall policy translates and connects unified joiner reference", 
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/control-policy-review/");
   await expect(page.locator("h1")).toHaveText("Control-character removal policy");
-  await expect(page.locator("ol a")).toHaveText(["ZWJ drop", "ZWNJ drop"]);
+  await expect(page.locator("ol a")).toHaveText([
+    "ZWJ drop",
+    "ZWNJ drop",
+    "Promote surviving interior ZWNJ before chain-final Aa to MVS",
+  ]);
   await expect(page.locator("#p05-4")).toContainText("Repeat the complete round until nothing changes.");
   const equivLink = page.locator('a[href="../joiner-drop-rules/#reference"]', { hasText: "equivalent_unit" });
   await expect(equivLink).toHaveCount(1);

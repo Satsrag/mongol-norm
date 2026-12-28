@@ -47,16 +47,20 @@ nine pure 1→2 compound-unit expansion rules (`E1–E9`: `Dd`, `Cr`, medial `H`
 `B:isol → U`, `G:isol → I`, `Zr:isol/init/medi → Hr`, and `Zr:fina → Hr Zwj`) with zero `Zwj`
 deletion logic. Third, `canonical_controls` (`src/controls.rs`) runs complete rounds: merge
 consecutive identical `Zwj`, `Zwnj`, and `Mvs`; run the complete ZWJ filter
-(`src/redundant_zwj.rs`); then scan ZWNJs once from left to right (`src/redundant_zwnj.rs`). Both
-filters consult the single shared positional + cross-unit visual equivalence lookup
+(`src/redundant_zwj.rs`); scan ZWNJs once from left to right (`src/redundant_zwnj.rs`); and
+promote every surviving interior `Zwnj` immediately before a chain-final `Aa` (followed by
+end-of-sequence, `Mvs`, or `Zwnj`) to `Mvs` (issue #79). Both joiner filters consult the single
+shared positional + cross-unit visual equivalence lookup
 `equivalent_unit(unit, from, to)` in `src/equivalence.rs` (the four symmetric same-unit tables
 `INIT_MEDI`, `FINA_MEDI`, `ISOL_FINA`, `ISOL_INIT`, plus the two cross-unit classes
 `CROSS_UNIT_CLASSES` for closed round bowl `(U:isol | U:fina | B:init | B:medi)` and right-open
 bow `(I:isol | I:fina | G:init | G:medi)`). When dropping a ZWJ or ZWNJ preserves identical ink via
 a cross-unit class, the adjacent unit is rewritten in place before removing the control. Repeat
 until a complete round makes no change.
-Each changing round removes at least one control, so finite inputs terminate, and no post-control
-expansion or outer fixpoint loop is needed. Nirugu count and order are preserved.
+Each changing round either strictly reduces sequence length (deletions) or preserves length while
+strictly reducing the count of `Zwnj` units (promotion to `Mvs`), so `(len, zwnj_count)` decreases
+lexicographically and finite inputs terminate, with no post-control expansion or outer fixpoint loop
+needed. Nirugu count and order are preserved.
 
 Normalization alone calls `contract` (defined alongside `expand` in `src/duplicates.rs`, invoked
 only from `src/normalize.rs`): right before table lookup, it applies the four chain-tail
@@ -206,17 +210,19 @@ letter before the break. So GB.A resets a `marked` o/u/ö/ü there (`t o` + ZWNJ
 ZWNJ + FVS3 is `T A Zwnj`), after the isolated a/e that follows an MVS it postpones the chachlag
 onset of the consonant before the MVS (`a j` NNBSP `a` + ZWNJ + FVS4 keeps `J`), and a particle
 ends unmatched (`MVS ue` + ZWNJ + FVS3 is `Mvs A Ue Zwnj`). The `Zwnj` is a segment edge for the
-ZWJ rules. The shared control pass removes it only under the reviewed positional and cross-unit
-equivalences (`src/equivalence.rs`, rewriting `U→B` and `I→G` when dropping ZWNJ) and preserves
-it under the Z-Keep ligature guard whenever removing it would join `<bowed>` (or `U`/`I` rewriting
-to `B`/`G`) directly to a chain-final `[Zwj*] Aa` (which would grow an extra tooth via the forced
-bowed ligature: `P Zwnj Aa` stays `P Zwnj Aa`, `U Zwnj Aa` / `B Zwnj Aa` stay `U Zwnj Aa`, and
-`A B Zwj Zwnj Aa` drops the `Zwj` to `A U Zwnj Aa` while keeping `Zwnj`);
-a remaining break still splits letter chains for normalization contraction (`L I Zwnj Aa` stays
-`L I Zwnj Aa`, while `ᠯᠢᠡ᠋` `[l, i, e, fvs1]` is `L I Aa` and encodes to `ᠯᠭ᠌` `[l, g, fvs2]`).
+ZWJ rules. The shared control pass removes a ZWNJ under the reviewed positional and cross-unit
+equivalences (`src/equivalence.rs`, rewriting `U→B` and `I→G` when dropping ZWNJ), protects any
+break between `<bowed>` (or `U`/`I` rewriting to `B`/`G`) and a chain-final `[Zwj*] Aa` under the
+Z-Keep ligature guard so removing it never triggers the forced tooth-bearing bowed ligature, and
+then promotes every surviving interior `Zwnj` immediately before a chain-final `Aa` (whether kept
+by Z-Keep or by positional non-equivalence) to `Mvs` (issue #79): `ᠫ‌ᠠ᠌` (`P Zwnj Aa`) → `P Mvs Aa`,
+`ᠪ‌ᠠ᠌` / `ᠤ᠋‌ᠠ᠌` (`U Zwnj Aa`) → `U Mvs Aa`, `A B Zwj Zwnj Aa` → `A U Mvs Aa`, `ᠲᠠᠯ‌ᠠ᠌` →
+`T A L Mvs Aa`, and `ᠯᠢ‌ᠡ᠋` (`L I Zwnj Aa`) → `L I Mvs Aa` (while `ᠯᠢᠡ᠋` `[l, i, e, fvs1]` is
+`L I Aa` and encodes to `ᠯᠭ᠌` `[l, g, fvs2]`). Standalone `[Zwnj, Aa]` still drops the leading
+`Zwnj` → `[Aa]` (distinct from `[Mvs, Aa]`), and non-chain-final `Aa` stays untouched.
 `shape_raw`, `shape_detailed_raw` and the trace tokens keep every ZWNJ; `shape_detailed` keeps
-every token record and sets `written` to `["Zwnj"]` for surviving breaks and `[]` for dropped or
-merged ones.
+every token record and sets `written` to `["Zwnj"]` for surviving breaks, `["Mvs"]` for ZWNJs
+promoted before chain-final `Aa`, and `[]` for dropped or merged ones.
 
 ## Duplicate encodings
 
@@ -431,6 +437,13 @@ unifications (`B:isol/init/medi ↔ U:isol/fina`, `G:isol/init/medi ↔ I:isol/f
   to `[Hr, A]` (`"ᡁᠠ᠌"`), medial `Zr` (`"ᠠᡁᠠ"`, `"᠊ᡁ᠊"`, `"᠊ᡁᠠ"`) merges into `Hr` (`[A, A, Hr, A]`),
   and final `Zr` (`"ᠠᡁ"`, `"᠊ᡁ"`) merges into medial-hook `Hr Zwj` (`[A, A, Hr, Zwj]`, identical
   to `"ᠠᠾ‍"` and distinct from long-tailed `"ᠠᠾ"` `[A, A, Hr]` and lone `"‍ᠾ"` `[Zwj, Hr]`).
+- Surviving interior `Zwnj` immediately before a chain-final `Aa` (followed by end-of-sequence,
+  `Mvs`, or `Zwnj`) is promoted to `Mvs` (issue #79), unifying `…+Zwnj+Aa` with `…+Mvs+Aa` across
+  every left unit (`ᠪ‌ᠠ᠌` = `ᠪ᠎ᠠ` → `U+Mvs+Aa`, `ᠲᠠᠯ‌ᠠ᠌` = `ᠲᠠᠯ᠎ᠠ` → `T+A+L+Mvs+Aa`,
+  `ᠯᠢ‌ᠡ᠋` = `ᠯᠢ᠎ᠠ` → `L+I+Mvs+Aa`, `ᠫ‌ᠠ᠌` = `ᠫ᠎ᠠ` → `P+Mvs+Aa`, `ᠠᠨ᠋‌ᠠ᠌` = `ᠠᠨ᠎ᠠ` → `A+A+N+Mvs+Aa`,
+  `ᠠᠭ᠍‌ᠠ᠌` = `ᠠᠭ᠎ᠠ` → `A+A+Hx+Mvs+Aa`, `ᠠᠵ‌ᠠ᠌` = `ᠠᠵ᠎ᠠ᠌` → `A+A+J+Mvs+Aa`,
+  `ᠠᠸ‌ᠠ᠌` = `ᠠᠸ᠎ᠠ᠌` → `A+A+W+Mvs+Aa`). Standalone `[Zwnj, Aa]` still drops `Zwnj` → `[Aa]` and
+  non-chain-final `Aa` is untouched.
 - Remaining single-unit consonant `init._isol` glyphs (`N`, `P`, …) and `Cr` (expanded to `O O`
   by E5) drop any equivalent virtual `Zwj` in `canonical_controls` without stray `Zwj`.
 - In `tests/golden/mng-canonical-v1.jsonl`, the 1,986 `/6` groups become 1,985 groups under `/7`
