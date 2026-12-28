@@ -238,39 +238,19 @@ pub(crate) const CROSS_UNIT_CLASSES: &amp;[&amp;[(WrittenUnit, Position)]] = &am
     &amp;[(I, Isol), (I, Fina), (G, Init), (G, Medi)],
 ];
 
-const fn mask(position: Position) -&gt; u8 {
-    match position {
-        Isol =&gt; 1,
-        Init =&gt; 2,
-        Medi =&gt; 4,
-        Fina =&gt; 8,
-    }
-}
-
-/// Whether `unit` at `from` is visually equivalent to the same `unit` at `to` via the four
-/// symmetric same-unit tables (allowing transitive composition for the same unit).
-pub(crate) fn same_unit_equivalent(unit: WrittenUnit, from: Position, to: Position) -&gt; bool {
-    let edges = [
-        (Init, Medi, INIT_MEDI),
-        (Fina, Medi, FINA_MEDI),
-        (Isol, Fina, ISOL_FINA),
-        (Isol, Init, ISOL_INIT),
-    ];
-    let mut reached = mask(from);
-    loop {
-        if reached &amp; mask(to) != 0 {
-            return true;
-        }
-        let before = reached;
-        for (a, b, table) in edges {
-            let pair = mask(a) | mask(b);
-            if reached &amp; pair != 0 &amp;&amp; table.contains(&amp;unit) {
-                reached |= pair;
-            }
-        }
-        if reached == before {
-            return false;
-        }
+/// Whether `unit` at `from` is directly equivalent to the same `unit` at `to` in one of the four
+/// symmetric same-unit tables.
+///
+/// Single-control `ZWJ` and `ZWNJ` removals only ever flip one joining side at a time (a single
+/// edge); multi-control sequences such as `N+Zwnj+P+Zwnj+Nirugu` converge across outer
+/// [`crate::controls::canonical_controls`] rounds.
+fn same_unit_equivalent(unit: WrittenUnit, from: Position, to: Position) -&gt; bool {
+    match (from, to) {
+        (Init, Medi) | (Medi, Init) =&gt; INIT_MEDI.contains(&amp;unit),
+        (Fina, Medi) | (Medi, Fina) =&gt; FINA_MEDI.contains(&amp;unit),
+        (Isol, Fina) | (Fina, Isol) =&gt; ISOL_FINA.contains(&amp;unit),
+        (Isol, Init) | (Init, Isol) =&gt; ISOL_INIT.contains(&amp;unit),
+        _ =&gt; false,
     }
 }
 
@@ -281,7 +261,7 @@ pub(crate) fn same_unit_equivalent(unit: WrittenUnit, from: Position, to: Positi
 /// - Checks [`CROSS_UNIT_CLASSES`] by `(unit, from)` first so cross-unit pairs
 ///   (`U:isol/fina ↔ B:init/medi`, `I:isol/fina ↔ G:init/medi`) rewrite cleanly without touching
 ///   diagonal-shin `I:init/medi` or tailed `B:fina`.
-/// - Otherwise falls back to [`same_unit_equivalent`].
+/// - Otherwise falls back to a direct single-edge lookup in [`same_unit_equivalent`].
 pub(crate) fn equivalent_unit(
     unit: WrittenUnit,
     from: Position,
@@ -304,7 +284,7 @@ pub(crate) fn equivalent_unit(
 </div>
 </section>
 
-<footer><i18n-text data-en="Unified ZWJ &amp; ZWNJ equivalence reference · src/equivalence.rs SHA-256: 0cb3c0a255cc8646" data-zh="统一 ZWJ 与 ZWNJ 等价参考 · src/equivalence.rs SHA-256：0cb3c0a255cc8646">Unified ZWJ &amp; ZWNJ equivalence reference · src/equivalence.rs SHA-256: 0cb3c0a255cc8646</i18n-text></footer>
+<footer><i18n-text data-en="Unified ZWJ &amp; ZWNJ equivalence reference · src/equivalence.rs SHA-256: 22391011adf3ee78" data-zh="统一 ZWJ 与 ZWNJ 等价参考 · src/equivalence.rs SHA-256：22391011adf3ee78">Unified ZWJ &amp; ZWNJ equivalence reference · src/equivalence.rs SHA-256: 22391011adf3ee78</i18n-text></footer>
 </main></div>
 <div class="term-tooltip" id="term-tooltip" role="tooltip" hidden></div>
 <script>

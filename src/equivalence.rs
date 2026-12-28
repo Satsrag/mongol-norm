@@ -49,39 +49,19 @@ pub(crate) const CROSS_UNIT_CLASSES: &[&[(WrittenUnit, Position)]] = &[
     &[(I, Isol), (I, Fina), (G, Init), (G, Medi)],
 ];
 
-const fn mask(position: Position) -> u8 {
-    match position {
-        Isol => 1,
-        Init => 2,
-        Medi => 4,
-        Fina => 8,
-    }
-}
-
-/// Whether `unit` at `from` is visually equivalent to the same `unit` at `to` via the four
-/// symmetric same-unit tables (allowing transitive composition for the same unit).
-pub(crate) fn same_unit_equivalent(unit: WrittenUnit, from: Position, to: Position) -> bool {
-    let edges = [
-        (Init, Medi, INIT_MEDI),
-        (Fina, Medi, FINA_MEDI),
-        (Isol, Fina, ISOL_FINA),
-        (Isol, Init, ISOL_INIT),
-    ];
-    let mut reached = mask(from);
-    loop {
-        if reached & mask(to) != 0 {
-            return true;
-        }
-        let before = reached;
-        for (a, b, table) in edges {
-            let pair = mask(a) | mask(b);
-            if reached & pair != 0 && table.contains(&unit) {
-                reached |= pair;
-            }
-        }
-        if reached == before {
-            return false;
-        }
+/// Whether `unit` at `from` is directly equivalent to the same `unit` at `to` in one of the four
+/// symmetric same-unit tables.
+///
+/// Single-control `ZWJ` and `ZWNJ` removals only ever flip one joining side at a time (a single
+/// edge); multi-control sequences such as `N+Zwnj+P+Zwnj+Nirugu` converge across outer
+/// [`crate::controls::canonical_controls`] rounds.
+fn same_unit_equivalent(unit: WrittenUnit, from: Position, to: Position) -> bool {
+    match (from, to) {
+        (Init, Medi) | (Medi, Init) => INIT_MEDI.contains(&unit),
+        (Fina, Medi) | (Medi, Fina) => FINA_MEDI.contains(&unit),
+        (Isol, Fina) | (Fina, Isol) => ISOL_FINA.contains(&unit),
+        (Isol, Init) | (Init, Isol) => ISOL_INIT.contains(&unit),
+        _ => false,
     }
 }
 
@@ -92,7 +72,7 @@ pub(crate) fn same_unit_equivalent(unit: WrittenUnit, from: Position, to: Positi
 /// - Checks [`CROSS_UNIT_CLASSES`] by `(unit, from)` first so cross-unit pairs
 ///   (`U:isol/fina ↔ B:init/medi`, `I:isol/fina ↔ G:init/medi`) rewrite cleanly without touching
 ///   diagonal-shin `I:init/medi` or tailed `B:fina`.
-/// - Otherwise falls back to [`same_unit_equivalent`].
+/// - Otherwise falls back to a direct single-edge lookup in [`same_unit_equivalent`].
 pub(crate) fn equivalent_unit(
     unit: WrittenUnit,
     from: Position,
@@ -115,7 +95,8 @@ pub(crate) fn equivalent_unit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use WrittenUnit::{Dd, Zr, A};
+    use crate::controls::canonical_controls;
+    use WrittenUnit::{Dd, Nirugu, Zr, Zwnj, A};
 
     #[test]
     fn cross_unit_classes_map_all_four_positions_without_contamination() {
@@ -155,11 +136,26 @@ mod tests {
     }
 
     #[test]
-    fn same_unit_paths_compose_transitively_without_guessing_missing_edges() {
-        assert_eq!(equivalent_unit(P, Isol, Medi), Some(P)); // isol -> init -> medi
-        assert_eq!(equivalent_unit(Hr, Isol, Init), Some(Hr)); // short hook: isol ≡ init ≡ medi
-        assert_eq!(equivalent_unit(Hr, Init, Medi), Some(Hr));
-        assert_eq!(equivalent_unit(Hr, Isol, Medi), Some(Hr));
+    fn same_unit_direct_edges_and_multi_round_convergence() {
+        // Single-hop symmetric edges pass in both directions.
+        assert_eq!(equivalent_unit(P, Isol, Init), Some(P));
+        assert_eq!(equivalent_unit(P, Init, Isol), Some(P));
+        assert_eq!(equivalent_unit(P, Init, Medi), Some(P));
+        assert_eq!(equivalent_unit(P, Medi, Init), Some(P));
+        assert_eq!(equivalent_unit(Hr, Isol, Init), Some(Hr)); // short hook: isol ≡ init
+        assert_eq!(equivalent_unit(Hr, Init, Medi), Some(Hr)); // short hook: init ≡ medi
+        assert_eq!(equivalent_unit(O, Fina, Medi), Some(O));
+        assert_eq!(equivalent_unit(O, Medi, Fina), Some(O));
+        assert_eq!(equivalent_unit(Aa, Isol, Fina), Some(Aa));
+        assert_eq!(equivalent_unit(Aa, Fina, Isol), Some(Aa));
+
+        // Direct single-edge lookup does not synthesize 2-hop non-cross-unit paths.
+        assert_eq!(equivalent_unit(P, Isol, Medi), None);
+        assert_eq!(equivalent_unit(P, Medi, Isol), None);
+        assert_eq!(equivalent_unit(Hr, Isol, Medi), None);
+        assert_eq!(equivalent_unit(Hr, Medi, Isol), None);
+
+        // Missing edges and eliminated units return None; identity returns Some(unit).
         assert_eq!(equivalent_unit(Hr, Isol, Fina), None); // Hr:fina is long curved tail
         assert_eq!(equivalent_unit(Hr, Fina, Medi), None);
         assert_eq!(equivalent_unit(Zr, Isol, Init), None); // Zr eliminated by replace (R3/R4)
@@ -170,5 +166,15 @@ mod tests {
         assert_eq!(equivalent_unit(A, Isol, Isol), Some(A));
         assert_eq!(equivalent_unit(Dd, Init, Medi), None);
         assert_eq!(equivalent_unit(Dd, Isol, Fina), None);
+
+        // Multi-control sequences still converge across outer `canonical_controls` rounds.
+        assert_eq!(
+            canonical_controls(&[N, Zwnj, P, Zwnj, Nirugu]),
+            [N, P, Nirugu]
+        );
+        assert_eq!(
+            canonical_controls(&[N, Zwnj, Hr, Zwnj, Nirugu]),
+            [N, Hr, Nirugu]
+        );
     }
 }
