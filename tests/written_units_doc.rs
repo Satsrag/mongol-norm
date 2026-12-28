@@ -8,7 +8,12 @@ use std::path::Path;
 
 use mongol_norm::{Locale, Shaper, WrittenUnit};
 
-const EXPANDED_AWAY: [WrittenUnit; 3] = [WrittenUnit::B2, WrittenUnit::Cr, WrittenUnit::Dd];
+const EXPANDED_AWAY: [WrittenUnit; 4] = [
+    WrittenUnit::B2,
+    WrittenUnit::Cr,
+    WrittenUnit::Dd,
+    WrittenUnit::Zr,
+];
 
 fn read_written_units_doc() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/written-units.md");
@@ -107,13 +112,13 @@ fn backtick_spans(cell: &str) -> Vec<&str> {
 fn written_unit_partition_matches_doc() {
     let doc = read_written_units_doc();
 
-    let letter_rows = table_rows_under(&doc, "### Complete table of reachable letter units (35)");
+    let letter_rows = table_rows_under(&doc, "### Complete table of reachable letter units (34)");
     let control_rows = table_rows_under(
         &doc,
         "## Reachable structural control units in `Shaper::shape()` (4)",
     );
     let expanded_rows =
-        table_rows_under(&doc, "## Units that never appear in `Shaper::shape()` (3)");
+        table_rows_under(&doc, "## Units that never appear in `Shaper::shape()` (4)");
 
     let letters: Vec<WrittenUnit> = letter_rows.iter().map(|r| parse_unit_cell(r[0])).collect();
     let controls: Vec<WrittenUnit> = control_rows.iter().map(|r| parse_unit_cell(r[0])).collect();
@@ -123,9 +128,9 @@ fn written_unit_partition_matches_doc() {
         .collect();
 
     assert_eq!(WrittenUnit::ALL.len(), 42);
-    assert_eq!(letters.len(), 35);
+    assert_eq!(letters.len(), 34);
     assert_eq!(controls.len(), 4);
-    assert_eq!(expanded.len(), 3);
+    assert_eq!(expanded.len(), 4);
 
     // Every table is strictly sorted without duplicates.
     let letter_set: BTreeSet<WrittenUnit> = letters.iter().copied().collect();
@@ -164,7 +169,7 @@ fn reachable_table_examples_match_shaper_output() {
     let shaper = Shaper::new(Locale::Mng);
     let doc = read_written_units_doc();
 
-    let letter_rows = table_rows_under(&doc, "### Complete table of reachable letter units (35)");
+    let letter_rows = table_rows_under(&doc, "### Complete table of reachable letter units (34)");
     let control_rows = table_rows_under(
         &doc,
         "## Reachable structural control units in `Shaper::shape()` (4)",
@@ -227,7 +232,7 @@ fn reachable_table_examples_match_shaper_output() {
 fn expanded_away_units_witnesses_and_absence() {
     let shaper = Shaper::new(Locale::Mng);
     let doc = read_written_units_doc();
-    let rows = table_rows_under(&doc, "## Units that never appear in `Shaper::shape()` (3)");
+    let rows = table_rows_under(&doc, "## Units that never appear in `Shaper::shape()` (4)");
 
     for row in rows {
         let unit = parse_unit_cell(row[0]);

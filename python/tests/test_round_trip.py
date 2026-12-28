@@ -271,8 +271,8 @@ class TestShapeCanonicity(unittest.TestCase, _RoundTripBase):
 
         self.assertEqual(
             len(representatives),
-            # 1993 raw groups minus duplicate/ZWJ/MVS merges (1986), plus /7 borrowed-form A+Zwj and I+Zwj (1988).
-            1988,
+            # 1993 raw groups minus duplicate/ZWJ/MVS merges (1986), plus /7 borrowed-form A+Zwj and I+Zwj (+2) minus B:isol->U, G:isol->I, and Nirugu+Zr->Nirugu+Hr+Zwj (-3) = 1985.
+            1985,
             "corpus shape-group coverage drifted",
         )
 

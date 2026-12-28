@@ -510,7 +510,7 @@ fn corpus_real_pair_stability() {
         pairs - violations,
         rate * 100.0
     );
-    assert_eq!(pairs, 1994, "corpus prefix-pair coverage drifted");
+    assert_eq!(pairs, 1805, "corpus prefix-pair coverage drifted");
     let report: Vec<String> = examples
         .iter()
         .map(|(a, b, full, prefix)| {
@@ -540,7 +540,7 @@ fn public_written_unit_api_covers_all_shape_groups() {
     }
     assert_eq!(
         representatives.len(),
-        1988, // /7 adds separated borrowed-form isolated `A+Zwj` and `I+Zwj` groups
+        1985, // /7 merges isolated B->U, isolated G->I, and medial/final Zr->Hr(+Zwj)
         "corpus shape-group coverage drifted"
     );
     let mut failures = Vec::new();

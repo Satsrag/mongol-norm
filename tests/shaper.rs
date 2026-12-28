@@ -403,7 +403,7 @@ fn test_step2_g_h_before_mvs_and_isolated_a_e_take_no_gender() {
         &mgl("a g nirugu mvs a"),
         &["A", "A", "G", "Nirugu", "Mvs", "Aa"],
     );
-    assert_shape(&mgl("a h zwj mvs a"), &["A", "A", "G", "Zwj", "Mvs", "Aa"]);
+    assert_shape(&mgl("a h zwj mvs a"), &["A", "A", "I", "Mvs", "Aa"]);
     // Controls: III.2c's onset, and the gender before an MVS and a consonant or at the word end.
     assert_shape(&mgl("a g mvs a"), &["A", "A", "Hx", "Mvs", "Aa"]);
     assert_shape(&mgl("a g mvs n"), &["A", "A", "H", "Mvs", "N"]);
@@ -451,9 +451,9 @@ fn test_context_stays_in_the_mvs_segment() {
         &mgl("a mvs nirugu i a"),
         &["A", "A", "Mvs", "Nirugu", "I", "A"],
     );
-    // III.5: the bowed consonant is across the MVS.
-    assert_shape(&mgl("b mvs nirugu o"), &["B", "Mvs", "Nirugu", "U"]);
-    assert_shape(&mgl("b mvs zwj a"), &["B", "Mvs", "Zwj", "A"]);
+    // III.5: the bowed consonant is across the MVS (and isolated B unifies into U).
+    assert_shape(&mgl("b mvs nirugu o"), &["U", "Mvs", "Nirugu", "U"]);
+    assert_shape(&mgl("b mvs zwj a"), &["U", "Mvs", "Zwj", "A"]);
     // A second MVS: the a does not follow the consonant's MVS directly (III.2c, III.2f).
     assert_shape_raw(&mgl("a j mvs mvs a"), &["A", "A", "J", "Mvs", "Mvs", "Aa"]);
     assert_shape(&mgl("a j mvs mvs a"), &["A", "A", "J", "Mvs", "Aa"]);

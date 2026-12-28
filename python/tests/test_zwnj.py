@@ -52,20 +52,20 @@ TABLE = [
     ('zwj zwnj', 'Zwnj', 'Zwj'),
     ('zwnj zwj', 'Zwnj', 'Zwj'),
     # repeated breaks
-    ('a zwnj zwnj b', 'A+A+Zwnj+B', 'A+A+B'),
-    ('zwnj b zwnj', 'B', 'B'),
+    ('a zwnj zwnj b', 'A+A+Zwnj+U', 'A+A+B'),
+    ('zwnj b zwnj', 'U', 'U'),
     # between letters
     ('b zwnj b a', 'B+B+A+Aa', 'B+B+A+Aa'),
-    ('a o zwnj b a', 'A+A+U+Zwnj+B+A+Aa', 'A+A+O+B+A+Aa'),
-    ('b zwnj a', 'B+Zwnj+A+A', 'B+A+Aa'),
+    ('a o zwnj b a', 'A+A+B+B+A+Aa', 'A+A+O+B+A+Aa'),
+    ('b zwnj a', 'U+Zwnj+A+A', 'B+A+Aa'),
     ('n zwnj a', 'N+Zwnj+A+A', 'N+A'),
     ('a zwnj a', 'A+A+Zwnj+A+A', 'A+A+A'),
     ('a b zwnj b a', 'A+A+B+Zwnj+B+A+Aa', 'A+A+B+B+A+Aa'),
     ('l i zwnj e fvs1', 'L+I+Zwnj+Aa', 'L+I+Aa'),
     ('s zwnj g', 'S+Zwnj+Hx', 'S+I+Aa'),
-    ('b zwnj s', 'B+Zwnj+S', 'B+S'),
+    ('b zwnj s', 'U+Zwnj+S', 'B+S'),
     ('t a l zwnj a', 'T+A+L+Zwnj+A+A', 'T+A+L+A'),
-    ('a zwnj b zwnj a', 'A+A+Zwnj+B+Zwnj+A+A', 'A+A+B+A+Aa'),
+    ('a zwnj b zwnj a', 'A+A+Zwnj+U+Zwnj+A+A', 'A+A+B+A+Aa'),
     ('a zwnj n zwnj a', 'A+A+Zwnj+N+Zwnj+A+A', 'A+A+N+A'),
     # beside an MVS / NNBSP
     ('mvs zwnj a', 'Mvs+Aa', 'Mvs+Aa'),
@@ -81,7 +81,7 @@ TABLE = [
     ('g zwnj mvs a', 'Hx+Mvs+Aa', 'Hx+Mvs+Aa'),
     ('t a l mvs zwnj a', 'T+A+L+Mvs+Aa', 'T+A+L+Mvs+Aa'),
     # a break inside a particle ends it
-    ('mvs i zwnj y a r', 'Mvs+I+Zwnj+Y+A+R', 'Mvs+I+I+A+R'),
+    ('mvs i zwnj y a r', 'Mvs+G+Y+A+R', 'Mvs+I+I+A+R'),
     ('mvs y zwnj i n', 'Mvs+Y+Zwnj+A+I+A', 'Mvs+I+I+A'),
     ('mvs u zwnj u', 'Mvs+U+Zwnj+A+O', 'Mvs+O+U'),
     ('a mvs d u zwnj r', 'A+A+Mvs+D+U+Zwnj+R', 'A+A+Mvs+D+O+R'),
@@ -89,19 +89,19 @@ TABLE = [
     ('n zwnj nirugu', 'N+Nirugu', 'N+Nirugu'),
     ('zwnj nirugu i e fvs1', 'Nirugu+I+Aa', 'Nirugu+I+Aa'),
     ('a zwnj nirugu b', 'A+A+Zwnj+Nirugu+B', 'A+A+Nirugu+B'),
-    ('a nirugu zwnj b', 'A+A+Nirugu+Zwnj+B', 'A+A+Nirugu+B'),
-    ('nirugu zwnj b', 'Nirugu+Zwnj+B', 'Nirugu+B'),
-    # beside a ZWJ, both orders (Z-Keep preserves ZWNJ before bowed+Aa so no extra tooth forms)
-    ('b zwnj zwj a', 'B+Zwnj+Aa', 'B+A+Aa'),
-    ('b zwnj a fvs2', 'B+Zwnj+Aa', 'B+A'),
-    ('b zwnj e fvs1', 'B+Zwnj+Aa', 'B+A+Aa'),
+    ('a nirugu zwnj b', 'A+A+Nirugu+U', 'A+A+Nirugu+B'),
+    ('nirugu zwnj b', 'Nirugu+U', 'Nirugu+B'),
+    # beside a ZWJ, both orders (lone B -> U keeps ZWNJ before Aa so no extra tooth forms)
+    ('b zwnj zwj a', 'U+Zwnj+Aa', 'B+A+Aa'),
+    ('b zwnj a fvs2', 'U+Zwnj+Aa', 'B+A'),
+    ('b zwnj e fvs1', 'U+Zwnj+Aa', 'B+A+Aa'),
     ('n zwnj zwj a', 'N+A', 'N+A'),
     ('zwj zwnj n a', 'N+A', 'Zwj+N+A'),
     ('n a zwnj zwj', 'N+A', 'N+A+Zwj'),
     ('a zwj zwnj b a', 'A+A+B+A+Aa', 'A+A+B+A+Aa'),
-    ('a zwj zwnj b', 'A+A+Zwj+Zwnj+B', 'A+A+B'),
+    ('a zwj zwnj b', 'A+A+U', 'A+A+B'),
     ('a zwnj zwj b', 'A+A+Zwnj+Zwj+B', 'A+A+B'),
-    ('b zwj zwnj a', 'B+Zwnj+A+A', 'B+A+Aa'),
+    ('b zwj zwnj a', 'U+Zwnj+A+A', 'B+A+Aa'),
     # an FVS after a break selects nothing (it is the break's); one before it is the letter's
     ('a zwnj fvs1 a', 'A+A+Zwnj+A+A', 'A+A'),
     ('a fvs1 zwnj a', 'A+Aa+Zwnj+A+A', 'A+A'),
@@ -117,7 +117,7 @@ TABLE = [
     ('i g zwnj a', 'A+I+I+Aa+Zwnj+A+A', 'A+I+N+N+A'),
     ('e b zwnj i g', 'A+B+Zwnj+A+I+I+Aa', 'A+B+I+I+Aa'),
     ('s g zwnj a', 'S+I+Aa+Zwnj+A+A', 'S+N+N+A'),
-    ('m n oe zwnj g e', 'M+N+U+Zwnj+G+A+Aa', 'M+N+O+I+G+A+Aa'),
+    ('m n oe zwnj g e', 'M+N+B+G+A+Aa', 'M+N+O+I+G+A+Aa'),
     # the issue's corpus
     ('l a l a zwj zwnj p ue d', 'L+A+L+A+P+O+I+O+A', 'L+A+L+A+P+O+O+A'),
     ('t a ng zwj zwnj p u r u m', 'T+A+A+G+P+O+R+O+M', 'T+A+A+G+P+O+R+O+M'),
@@ -268,7 +268,7 @@ class TestFollowsTheFont(_Base):
         # A particle follows the joining chain: two ZWJs join across a ZWNJ.
         ('u zwnj zwj u', 'A+O+U'),
         ('a r nirugu zwnj ue ue', 'A+A+R+Nirugu+O+U'),
-        # post_bowed reads a final or isolated consonant before its FVS applies.
+        # post_bowed reads a final or isolated consonant before its FVS applies (I:isol → G:init drops ZWNJ + ZWJ).
         ('g fvs2 zwnj zwj e', 'G+A'),
         ('a b fvs1 zwnj zwj e', 'A+A+O+Aa+Zwnj+Aa'),
         ('a g fvs1 zwnj zwj e', 'A+A+H+Zwnj+Zwj+A'),
@@ -314,6 +314,7 @@ class TestApis(_Base):
         cases = [
             ('A+O+Zwnj+O+A', 'A+O+O+A'),
             ('A+N+Zwnj+A+A', 'A+N+Zwnj+A+A'),
+            ('N+Zwnj+P+Zwnj+I', 'N+P+I'),
             ('N+Zwnj+B+Zwnj+I', 'N+B+I'),
             ('Mvs+Zwnj+Mvs', 'Mvs'),
             ('Zwj+Zwnj+Zwj', 'Zwnj'),

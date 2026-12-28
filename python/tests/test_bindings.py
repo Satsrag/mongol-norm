@@ -149,7 +149,7 @@ class TestShapeDetailed(unittest.TestCase):
         zwj2 = self.shaper.shape_detailed("\u200D\u200Dᠨᠠ")
         self.assertEqual([d["written"] for d in zwj2], [["Zwj"], [], ["N"], ["A"]])
         zwnj2 = self.shaper.shape_detailed("ᠪ\u200C\u200Cᠠ\u180C")
-        self.assertEqual([d["written"] for d in zwnj2], [["B"], ["Zwnj"], [], ["Aa"]])
+        self.assertEqual([d["written"] for d in zwnj2], [["U"], ["Zwnj"], [], ["Aa"]])
         zwnj_zwj_zwnj = self.shaper.shape_detailed("\u200C\u200D\u200C")
         self.assertEqual([d["written"] for d in zwnj_zwj_zwnj], [["Zwnj"], [], []])
         # Multi-unit ng expansion ([A, G] -> [A, I, Aa]) stays on the ng token.

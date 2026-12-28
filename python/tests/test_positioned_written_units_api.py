@@ -185,12 +185,18 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                 )
 
     def test_isolated_consonant_borrows_its_initial_written_unit(self):
-        result = self.shaper.normalize_positioned_written_units([
+        # Lone B unifies to U (u+FVS1); P stays bare p.
+        b_result = self.shaper.normalize_positioned_written_units([
             {"unit": "B", "position": "init"},
         ])
+        self.assertEqual(b_result, "\u1824\u180b")
+        self.assertNotIn("\u200d", b_result)
 
-        self.assertEqual(result, "\u182a")
-        self.assertNotIn("\u200d", result)
+        p_result = self.shaper.normalize_positioned_written_units([
+            {"unit": "P", "position": "init"},
+        ])
+        self.assertEqual(p_result, "\u182b")
+        self.assertNotIn("\u200d", p_result)
 
     def test_isolated_fa_borrows_the_initial_f_written_unit(self):
         self.assertEqual(self.shaper.shape("\u1839"), ["F"])
@@ -217,14 +223,16 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
         )
 
     def test_every_singleton_init_reads_back_as_init(self):
-        # The positioned inventory the API validates against is the bundled
-        # normalize table's `positioned_units` (docs/data-format.md). Joined on the
-        # right a one-unit chain is init; bare it is isol, which is still the init
-        # record only where the inventory has no separate isol for the letter.
-        inventory = load_normalize_table("MNG")["positioned_units"]
-        isolated = {r["unit"] for r in inventory if r["position"] == "isol"}
-        init_units = sorted({r["unit"] for r in inventory if r["position"] == "init"})
-        self.assertEqual(len(init_units), 28)
+        # The positioned inventory is the bundled normalize table's `positioned_units`
+        # plus `(Hr, init)` (making `Hr` have `init, medi, fina` like every other consonant).
+        # Joined on the right a one-unit chain is init; bare it is isol, which is still the
+        # init record only where the inventory has no separate isol for the letter.
+        inventory = self.shaper._positioned_units()
+        isolated = {u for u, pos in inventory if pos == "isol"}
+        init_units = sorted({u for u, pos in inventory if pos == "init"})
+        self.assertEqual(len(init_units), 29)
+        self.assertIn("Hr", init_units)
+        self.assertNotIn("Hr", isolated)
 
         joined = []
         for unit in init_units:
@@ -236,7 +244,12 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                 if shape == [unit, "Zwj"]:
                     joined.append(unit)
                 else:
-                    expected = ["O", "O"] if unit == "Cr" else [unit]
+                    expected = {
+                        "Cr": ["O", "O"],
+                        "B": ["U"],
+                        "G": ["I"],
+                        "Zr": ["Hr"],
+                    }.get(unit, [unit])
                     self.assertEqual(shape, expected)
                     self.assertNotIn(unit, isolated)
         self.assertEqual(joined, ["A", "I", "O"])
@@ -574,7 +587,7 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     {"unit": "A", "position": "init"},
                     {"unit": "A", "position": "fina"},
                 ],
-                "\u182a\u200c\u1820\u180b\u1820\u180c",
+                "\u1824\u180b\u200c\u1820\u180b\u1820\u180c",
             ),
             (
                 [
@@ -1029,7 +1042,7 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     {"unit": "B", "position": "init"},
                 ],
                 ["Nirugu", "Zwnj", "B"],
-                "\u180a\u200c\u182a",
+                "\u180a\u1823\u180c",
             ),
             (
                 [
@@ -1046,7 +1059,7 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     {"unit": "Zr", "position": "init"},
                 ],
                 ["Nirugu", "Zwnj", "Zr"],
-                "\u180a\u1841",
+                "\u180a\u200c\u1841",
             ),
             (
                 [
@@ -1055,7 +1068,7 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     {"unit": "I", "position": "fina"},
                 ],
                 ["Nirugu", "Zwnj", "Zr", "I"],
-                "\u180a\u1841\u1822",
+                "\u180a\u183e\u1822",
             ),
             (
                 [
@@ -1117,7 +1130,7 @@ class TestNormalizePositionedWrittenUnits(unittest.TestCase):
                     {"unit": "Nirugu", "position": "control"},
                 ],
                 ["Nirugu", "Zwnj", "Zr", "Nirugu"],
-                "\u180a\u1841\u180a",
+                "\u180a\u183e\u180a",
             ),
             (
                 [
@@ -1216,7 +1229,30 @@ class TestCanonicalPositionedUnitsApi(unittest.TestCase):
             ([{"unit": "A", "position": "init"}], ["A", "Zwj"]),
             ([{"unit": "I", "position": "init"}], ["I", "Zwj"]),
             ([{"unit": "O", "position": "init"}], ["O", "Zwj"]),
-            ([{"unit": "B", "position": "init"}], ["B"]),
+            ([{"unit": "B", "position": "init"}], ["U"]),
+            ([{"unit": "B", "position": "medi"}], ["U"]),
+            ([{"unit": "B", "position": "fina"}], ["Zwj", "B"]),
+            ([{"unit": "G", "position": "init"}], ["I"]),
+            ([{"unit": "G", "position": "medi"}], ["I"]),
+            ([{"unit": "Hr", "position": "init"}], ["Hr"]),
+            (
+                [
+                    {"unit": "Hr", "position": "init"},
+                    {"unit": "A", "position": "fina"},
+                ],
+                ["Hr", "A"],
+            ),
+            ([{"unit": "Zr", "position": "init"}], ["Hr"]),
+            (
+                [
+                    {"unit": "Zr", "position": "init"},
+                    {"unit": "A", "position": "fina"},
+                ],
+                ["Hr", "A"],
+            ),
+            ([{"unit": "Hr", "position": "medi"}], ["Hr"]),
+            ([{"unit": "Hr", "position": "fina"}], ["Zwj", "Hr"]),
+            ([{"unit": "Hr", "position": "fina"}], ["Zwj", "Hr"]),
             ([{"unit": "N", "position": "medi"}], ["Zwj", "N", "Zwj"]),
             (
                 [
@@ -1284,6 +1320,13 @@ class TestCanonicalPositionedUnitsApi(unittest.TestCase):
             ),
             "\u200d\u182a\u180b",
         )
+        # Hr:isol is rejected like every other consonant (only Hr:init/medi/fina are valid).
+        for fn in (
+            self.shaper.canonical_positioned_units,
+            self.shaper.normalize_positioned_written_units,
+        ):
+            with self.assertRaisesRegex(ValueError, "unsupported positioned written unit"):
+                fn([{"unit": "Hr", "position": "isol"}])
 
     def test_rejects_invalid_records_with_identical_precedence(self):
         for invalid in ("B:init", b"B:init", {"B": "init"}, iter([])):
